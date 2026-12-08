@@ -1,4 +1,4 @@
-﻿using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices;
 
 #if DEBUG
 [assembly: InternalsVisibleTo("StreamScribe.Tests")]
@@ -14,12 +14,14 @@ internal sealed class ImmutableStream : ReadContext, IImmutableStream
 
     public override object Clone()
     {
-        var length = this.Count();
-        Span<byte> buffer = stackalloc byte[length];
-        for (var i = 0; i < length; i++)
+        // Heap copy on purpose: streams can be 64K+ (see test customization);
+        // stackalloc of caller-controlled size risks stack overflow.
+        var count = Length;
+        var copy = new byte[count];
+        for (var i = 0; i < count; i++)
         {
-            buffer[i] = this[i];
+            copy[i] = this[i];
         }
-        return new ImmutableStream(buffer.ToArray());
+        return new ImmutableStream(copy);
     }
 }

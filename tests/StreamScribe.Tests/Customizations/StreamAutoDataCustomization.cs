@@ -1,4 +1,4 @@
-﻿using AutoFixture;
+using AutoFixture;
 
 using StreamScribe.Stream;
 using StreamScribe.Stream.Generic;

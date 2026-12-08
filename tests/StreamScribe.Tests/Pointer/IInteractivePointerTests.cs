@@ -1,4 +1,4 @@
-﻿using StreamScribe.Pointer.Exceptions;
+using StreamScribe.Pointer.Exceptions;
 using StreamScribe.Pointer.Generic;
 using StreamScribe.Tests.Attributes;
 
@@ -46,8 +46,8 @@ public sealed class IInteractivePointerTests
     [ScribeAutoData]
     public void SetBoundaries_Exception_Test(IInteractivePointer pointer, Random rng)
     {
-        var start = rng.Next(pointer.Stop + 1, (pointer.Stop + 1) + rng.Next(100));
-        var stop = rng.Next(start, start + rng.Next(100));
+        var start = rng.Next(pointer.Stop + 1, (pointer.Stop + 1) + rng.Next(1, 100));
+        var stop = rng.Next(start, start + rng.Next(1, 100));
         Assert.Throws<PointerOverflowException>(() => pointer.SetBoundaries(start, stop));
     }
 
@@ -56,7 +56,7 @@ public sealed class IInteractivePointerTests
     public void SetBoundaries_Test(IInteractivePointer pointer, Random rng)
     {
         var start = pointer.Current;
-        var stop = rng.Next(pointer.Stop, pointer.Stop + rng.Next(200));
+        var stop = rng.Next(pointer.Stop, pointer.Stop + rng.Next(1, 200));
         pointer.SetBoundaries(start, stop);
         Assert.True(pointer.Start == start && pointer.Stop == stop);
     }
@@ -65,7 +65,7 @@ public sealed class IInteractivePointerTests
     [ScribeAutoData]
     public void SetOffset_Exception_Test(IInteractivePointer pointer, Random rng)
     {
-        var offset = rng.Next(pointer.Stop + 1, (pointer.Stop + 1) + rng.Next(100));
+        var offset = rng.Next(pointer.Stop + 1, (pointer.Stop + 1) + rng.Next(1, 100));
         Assert.Throws<PointerOverflowException>(() => pointer.SetOffset(offset));
     }
 
@@ -82,7 +82,8 @@ public sealed class IInteractivePointerTests
     [ScribeAutoData]
     public void SetStartBoundary_Exception_Test(IInteractivePointer pointer, Random rng)
     {
-        var start = rng.Next(pointer.Stop - pointer.Start);
+        // Start boundary strictly above Current must throw; +1 keeps it out of the flaky start == Current case.
+        var start = rng.Next(1, pointer.Stop - pointer.Start + 1);
         Assert.Throws<PointerOverflowException>(() => pointer.SetStartBoundary(start));
     }
 
