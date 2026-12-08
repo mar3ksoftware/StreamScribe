@@ -22,15 +22,15 @@ public sealed class ScribeExtensionsTests
         be.WriteInt32(0x01020304, Endian.Big);
         be.WriteDouble(123.456, Endian.Big);
         Rewind(be);
-        Assert.Equal(be.ReadInt32BigEndian(), 0x01020304);
-        Assert.Equal(be.ReadDoubleBigEndian(), 123.456);
+        Assert.Equal(0x01020304, be.ReadInt32BigEndian());
+        Assert.Equal(123.456, be.ReadDoubleBigEndian());
 
         var le = NewStream();
         le.WriteInt32(0x01020304, Endian.Little);
         le.WriteDouble(123.456, Endian.Little);
         Rewind(le);
-        Assert.Equal(le.ReadInt32LittleEndian(), 0x01020304);
-        Assert.Equal(le.ReadDoubleLittleEndian(), 123.456);
+        Assert.Equal(0x01020304, le.ReadInt32LittleEndian());
+        Assert.Equal(123.456, le.ReadDoubleLittleEndian());
 
         // Endian-parameter reads decode the same bytes identically.
         var be2 = NewStream();
