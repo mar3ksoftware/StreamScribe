@@ -1,4 +1,4 @@
-﻿using StreamScribe.Stream.Extensions;
+using StreamScribe.Stream.Extensions;
 using StreamScribe.Tests.Attributes;
 
 namespace StreamScribe.Tests.Stream.Extensions;

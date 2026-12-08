@@ -1,14 +1,10 @@
-﻿using System.Buffers.Binary;
+using System.Buffers.Binary;
 using System.Text;
 
 namespace StreamScribe.Stream.Generic;
 
-internal abstract class ReadContext : StreamContext, IReadContext
+internal abstract class ReadContext(IEnumerable<byte> context) : StreamContext(context), IReadContext
 {
-    protected ReadContext(IEnumerable<byte> context) : base(context)
-    {
-    }
-
     public void MoveBy(int offset)
     {
         Pointer.SetOffset(offset);
@@ -21,9 +17,39 @@ internal abstract class ReadContext : StreamContext, IReadContext
 
     public IEnumerable<byte> ReadBytes(int amount)
     {
-        Span<byte> buffer = stackalloc byte[amount];
-        CopyToBuffer(buffer);
-        return buffer.ToArray();
+        if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount), "Amount must be >= 0.");
+        if (amount == 0) return Array.Empty<byte>();
+        if (amount > Remaining)
+            throw new EndOfStreamException($"Cannot read {amount} bytes at position {Position} (length {Length}).");
+
+        // Heap allocation on purpose: amount comes from the caller and can be
+        // up to 64K in tests / MBs in real use — never stackalloc unbounded input.
+        var result = new byte[amount];
+        CopyToBuffer(result);
+        return result;
+    }
+
+    /// <summary>Zero-copy friendly read into a caller buffer. Returns bytes copied.</summary>
+    public int Read(Span<byte> destination)
+    {
+        if (destination.IsEmpty) return 0;
+        var count = Math.Min(destination.Length, Remaining);
+        for (var i = 0; i < count; i++)
+        {
+            destination[i] = GetNextByte();
+        }
+        return count;
+    }
+
+    public bool TryReadUInt8(out byte value)
+    {
+        if (Remaining < 1)
+        {
+            value = 0;
+            return false;
+        }
+        value = GetNextByte();
+        return true;
     }
 
     public double ReadDoubleBigEndian()
@@ -101,48 +127,32 @@ internal abstract class ReadContext : StreamContext, IReadContext
         return BinaryPrimitives.ReadSingleLittleEndian(buffer);
     }
 
-    public string ReadStringBigEndian(int lenght)
+    public string ReadStringBigEndian(int length)
+        => ReadStringBigEndian(length, Encoding.ASCII);
+
+    public string ReadStringBigEndian(int length, Encoding encoding)
     {
-        Span<byte> buffer = stackalloc byte[lenght];
-        CopyToBuffer(buffer);
+        ArgumentNullException.ThrowIfNull(encoding);
+        var bytes = ReadExactBytes(length);
         if (BitConverter.IsLittleEndian)
         {
-            buffer.Reverse();
+            bytes.AsSpan().Reverse();
         }
-        return Encoding.ASCII.GetString(buffer);
+        return encoding.GetString(bytes);
     }
 
-    public string ReadStringBigEndian(int lenght, Encoding encoding)
-    {
-        Span<byte> buffer = stackalloc byte[lenght];
-        CopyToBuffer(buffer);
-        if (BitConverter.IsLittleEndian)
-        {
-            buffer.Reverse();
-        }
-        return encoding.GetString(buffer);
-    }
+    public string ReadStringLittleEndian(int length)
+        => ReadStringLittleEndian(length, Encoding.ASCII);
 
-    public string ReadStringLittleEndian(int lenght)
+    public string ReadStringLittleEndian(int length, Encoding encoding)
     {
-        Span<byte> buffer = stackalloc byte[lenght];
-        CopyToBuffer(buffer);
+        ArgumentNullException.ThrowIfNull(encoding);
+        var bytes = ReadExactBytes(length);
         if (!BitConverter.IsLittleEndian)
         {
-            buffer.Reverse();
+            bytes.AsSpan().Reverse();
         }
-        return Encoding.ASCII.GetString(buffer);
-    }
-
-    public string ReadStringLittleEndian(int lenght, Encoding encoding)
-    {
-        Span<byte> buffer = stackalloc byte[lenght];
-        CopyToBuffer(buffer);
-        if (!BitConverter.IsLittleEndian)
-        {
-            buffer.Reverse();
-        }
-        return encoding.GetString(buffer);
+        return encoding.GetString(bytes);
     }
 
     public ushort ReadUInt16BigEndian()
@@ -192,10 +202,21 @@ internal abstract class ReadContext : StreamContext, IReadContext
         return GetNextByte();
     }
 
+    private byte[] ReadExactBytes(int length)
+    {
+        if (length < 0) throw new ArgumentOutOfRangeException(nameof(length), "Length must be >= 0.");
+        if (length > Remaining)
+            throw new EndOfStreamException($"Cannot read {length} bytes at position {Position} (length {Length}).");
+        var result = new byte[length];
+        CopyToBuffer(result);
+        return result;
+    }
+
     private void CopyToBuffer(Span<byte> buffer)
     {
-        var length = buffer.Length;
-        for (var i = 0; i < length; i++)
+        if (buffer.Length > Remaining)
+            throw new EndOfStreamException($"Cannot read {buffer.Length} bytes at position {Position} (length {Length}).");
+        for (var i = 0; i < buffer.Length; i++)
         {
             buffer[i] = GetNextByte();
         }
@@ -203,7 +224,11 @@ internal abstract class ReadContext : StreamContext, IReadContext
 
     private byte GetNextByte()
     {
-        var value = Context[Pointer.Current];
+        var ctx = Context;
+        var pos = Pointer.Current;
+        if ((uint)pos >= (uint)ctx.Count)
+            throw new EndOfStreamException($"End of stream at position {pos} (length {ctx.Count}).");
+        var value = ctx[pos];
         Pointer.Advance();
         return value;
     }

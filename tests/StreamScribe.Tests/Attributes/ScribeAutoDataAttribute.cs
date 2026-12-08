@@ -1,4 +1,4 @@
-﻿using AutoFixture;
+using AutoFixture;
 using AutoFixture.Xunit2;
 
 using StreamScribe.Tests.Customizations;
@@ -15,7 +15,8 @@ internal sealed class ScribeAutoDataAttribute : AutoDataAttribute
     {
         var fixture = new Fixture()
             .Customize(new PointerAutoDataCustomization())
-            .Customize(new StreamAutoDataCustomization());
+            .Customize(new StreamAutoDataCustomization())
+            .Customize(new EncodingCustomization());
         return fixture;
     }
 }

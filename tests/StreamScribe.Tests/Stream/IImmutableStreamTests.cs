@@ -1,4 +1,4 @@
-﻿using StreamScribe.Stream.Generic;
+using StreamScribe.Stream.Generic;
 using StreamScribe.Tests.Attributes;
 
 using System.Buffers.Binary;

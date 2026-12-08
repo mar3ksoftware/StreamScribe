@@ -1,5 +1,8 @@
-﻿namespace StreamScribe.Pointer.Generic;
+namespace StreamScribe.Pointer.Generic;
 
+/// <summary>
+///     Interface for an interactive pointer that can be used to navigate through a collection of items.
+/// </summary>
 public interface IInteractivePointer
 {
     /// <summary>
@@ -74,7 +77,7 @@ public interface IInteractivePointer
     /// <summary>
     ///     Change the stop boundary of <see cref="IInteractivePointer" />.
     /// </summary>
-    /// <param name="start">
+    /// <param name="stop">
     ///     <inheritdoc cref="SetBoundaries(int, int)" path="/param[@name='stop']" />
     /// </param>
     void SetStopBoundary(int stop);

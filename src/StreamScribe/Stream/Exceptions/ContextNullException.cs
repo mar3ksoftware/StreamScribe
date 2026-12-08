@@ -1,8 +1,8 @@
-﻿using System.Runtime.Serialization;
-
 namespace StreamScribe.Stream.Exceptions;
 
-[Serializable]
+/// <summary>
+/// Exception thrown when the context is null.
+/// </summary>
 public sealed class ContextNullException : Exception
 {
     internal ContextNullException()
@@ -14,10 +14,6 @@ public sealed class ContextNullException : Exception
     }
 
     internal ContextNullException(string? message, Exception? innerException) : base(message, innerException)
-    {
-    }
-
-    private ContextNullException(SerializationInfo info, StreamingContext context) : base(info, context)
     {
     }
 }

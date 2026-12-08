@@ -1,4 +1,4 @@
-﻿using StreamScribe.Stream.Generic;
+using StreamScribe.Stream.Generic;
 using StreamScribe.Tests.Attributes;
 
 using System.Text;
@@ -146,7 +146,7 @@ public sealed class MutableStreamTests
     [ScribeAutoData]
     public void WriteStringBigEndian_Encoding_Test(IMutableStream stream, string context, Encoding encoding)
     {
-        var length = context.Length;
+        var length = encoding.GetByteCount(context);
         stream.WriteStringBigEndian(context, encoding);
         stream.MoveTo(0x00);
         Assert.Equal(context, stream.ReadStringBigEndian(length, encoding));
@@ -156,7 +156,8 @@ public sealed class MutableStreamTests
     [ScribeAutoData]
     public void WriteStringBigEndian_Length_Encoding_Test(IMutableStream stream, int length, string context, Encoding encoding)
     {
-        var streamLength = context.Length + length;
+        var pad = Math.Abs(length % 256);
+        var streamLength = encoding.GetByteCount(context) + pad;
         stream.WriteStringBigEndian(streamLength, context, encoding);
         stream.MoveTo(0x00);
         Assert.Contains(context, stream.ReadStringBigEndian(streamLength, encoding));
@@ -166,7 +167,8 @@ public sealed class MutableStreamTests
     [ScribeAutoData]
     public void WriteStringBigEndian_Length_Test(IMutableStream stream, int length, string context)
     {
-        var streamLength = context.Length + length;
+        var pad = Math.Abs(length % 256);
+        var streamLength = context.Length + pad;
         stream.WriteStringBigEndian(streamLength, context);
         stream.MoveTo(0x00);
         Assert.Contains(context, stream.ReadStringBigEndian(streamLength));
@@ -186,7 +188,7 @@ public sealed class MutableStreamTests
     [ScribeAutoData]
     public void WriteStringLittleEndian_Encoding_Test(IMutableStream stream, string context, Encoding encoding)
     {
-        var length = context.Length;
+        var length = encoding.GetByteCount(context);
         stream.WriteStringLittleEndian(context, encoding);
         stream.MoveTo(0x00);
         Assert.Equal(context, stream.ReadStringLittleEndian(length, encoding));
@@ -196,7 +198,8 @@ public sealed class MutableStreamTests
     [ScribeAutoData]
     public void WriteStringLittleEndian_Length_Encoding_Test(IMutableStream stream, int length, string context, Encoding encoding)
     {
-        var streamLength = context.Length + length;
+        var pad = Math.Abs(length % 256);
+        var streamLength = encoding.GetByteCount(context) + pad;
         stream.WriteStringLittleEndian(streamLength, context, encoding);
         stream.MoveTo(0x00);
         Assert.Contains(context, stream.ReadStringLittleEndian(streamLength, encoding));
@@ -206,7 +209,8 @@ public sealed class MutableStreamTests
     [ScribeAutoData]
     public void WriteStringLittleEndian_Length_Test(IMutableStream stream, int length, string context)
     {
-        var streamLength = context.Length + length;
+        var pad = Math.Abs(length % 256);
+        var streamLength = context.Length + pad;
         stream.WriteStringLittleEndian(streamLength, context);
         stream.MoveTo(0x00);
         Assert.Contains(context, stream.ReadStringLittleEndian(streamLength));

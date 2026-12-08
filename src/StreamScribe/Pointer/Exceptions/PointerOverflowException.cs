@@ -1,8 +1,8 @@
-﻿using System.Runtime.Serialization;
-
 namespace StreamScribe.Pointer.Exceptions;
 
-[Serializable]
+/// <summary>
+///     Exception thrown when a pointer operation exceeds the bounds of the underlying memory.
+/// </summary>
 public sealed class PointerOverflowException : Exception
 {
     internal PointerOverflowException()
@@ -14,10 +14,6 @@ public sealed class PointerOverflowException : Exception
     }
 
     internal PointerOverflowException(string? message, Exception? innerException) : base(message, innerException)
-    {
-    }
-
-    private PointerOverflowException(SerializationInfo info, StreamingContext context) : base(info, context)
     {
     }
 }

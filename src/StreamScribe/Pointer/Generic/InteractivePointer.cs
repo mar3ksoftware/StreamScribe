@@ -1,4 +1,4 @@
-﻿using StreamScribe.Pointer.Exceptions;
+using StreamScribe.Pointer.Exceptions;
 
 using System.Runtime.CompilerServices;
 
