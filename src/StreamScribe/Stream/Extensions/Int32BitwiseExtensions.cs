@@ -101,12 +101,12 @@ public static class Int32BitwiseExtensions
     }
 
     /// <summary>
-    ///     Clears the specified flag in the given integer value.
+    ///     Sets the specified flag in the given integer value.
     /// </summary>
     /// <param name="this">The integer value to modify.</param>
-    /// <param name="flag">The flag to clear.</param>
-    /// <returns>The modified integer value with the specified flag cleared.</returns>
-    public static int ClearFlag(this int @this, int flag)
+    /// <param name="flag">The flag to set.</param>
+    /// <returns>The modified integer value with the specified flag set.</returns>
+    public static int SetFlag(this int @this, int flag)
     {
         @this |= flag;
         return @this;
