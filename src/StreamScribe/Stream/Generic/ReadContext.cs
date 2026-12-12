@@ -127,9 +127,11 @@ internal abstract class ReadContext(IEnumerable<byte> context) : StreamContext(c
         return BinaryPrimitives.ReadSingleLittleEndian(buffer);
     }
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public string ReadStringBigEndian(int length)
         => ReadStringBigEndian(length, Encoding.ASCII);
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public string ReadStringBigEndian(int length, Encoding encoding)
     {
         ArgumentNullException.ThrowIfNull(encoding);
@@ -141,9 +143,11 @@ internal abstract class ReadContext(IEnumerable<byte> context) : StreamContext(c
         return encoding.GetString(bytes);
     }
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public string ReadStringLittleEndian(int length)
         => ReadStringLittleEndian(length, Encoding.ASCII);
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public string ReadStringLittleEndian(int length, Encoding encoding)
     {
         ArgumentNullException.ThrowIfNull(encoding);

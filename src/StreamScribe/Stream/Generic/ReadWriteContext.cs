@@ -126,9 +126,11 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
         return this;
     }
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringBigEndian(ReadOnlySpan<char> context)
         => WriteStringBigEndian(context, Encoding.ASCII);
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringBigEndian(ReadOnlySpan<char> context, Encoding encoding)
     {
         ArgumentNullException.ThrowIfNull(encoding);
@@ -140,9 +142,11 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
         return this;
     }
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringBigEndian(int length, ReadOnlySpan<char> context)
         => WriteStringBigEndian(length, context, Encoding.ASCII);
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringBigEndian(int length, ReadOnlySpan<char> context, Encoding encoding)
     {
         ArgumentNullException.ThrowIfNull(encoding);
@@ -156,9 +160,11 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
         return this;
     }
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringLittleEndian(ReadOnlySpan<char> context)
         => WriteStringLittleEndian(context, Encoding.ASCII);
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringLittleEndian(ReadOnlySpan<char> context, Encoding encoding)
     {
         ArgumentNullException.ThrowIfNull(encoding);
@@ -168,9 +174,11 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
         return this;
     }
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringLittleEndian(int length, ReadOnlySpan<char> context)
         => WriteStringLittleEndian(length, context, Encoding.ASCII);
 
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     public IWriteContext WriteStringLittleEndian(int length, ReadOnlySpan<char> context, Encoding encoding)
     {
         ArgumentNullException.ThrowIfNull(encoding);

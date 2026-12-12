@@ -1,32 +1,84 @@
-## StreamScribe v2 — Mutable and Immutable binary stream operations.
+# StreamScribe
 
-Targets `net8.0;net9.0;net10.0`. See [MIGRATION-v2.md](MIGRATION-v2.md) if you come from v1, and [CHANGELOG.md](CHANGELOG.md) for what changed.
+StreamScribe is a .NET binary I/O toolkit: zero-copy streams with explicit endianness, plus an attribute-driven serializer that turns annotated classes and structs into compact binary protocols — with a Roslyn source generator for trim-safe, allocation-lean code paths.
 
-#### Installation:
+Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGRATION-v2.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
+
+## Contents
+
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Streams](#streams)
+  - [Creating streams](#creating-streams)
+  - [Endianness](#endianness)
+- [Attribute-driven serialization](#attribute-driven-serialization)
+  - [Declaring a model](#declaring-a-model)
+  - [Supported member types](#supported-member-types)
+  - [Member options](#member-options)
+  - [Integer formats](#integer-formats)
+  - [Length framing](#length-framing)
+  - [Fixed-size members and padding](#fixed-size-members-and-padding)
+  - [Bit fields](#bit-fields)
+  - [Counts from another field](#counts-from-another-field)
+  - [Protocol versioning with Optional](#protocol-versioning-with-optional)
+  - [String encodings](#string-encodings)
+  - [Custom converters](#custom-converters)
+  - [Checksums with ScribeCrc32Converter](#checksums-with-scribecrc32converter)
+  - [Serializing and deserializing](#serializing-and-deserializing)
+  - [Safety limits](#safety-limits)
+  - [Source generator and analyzer](#source-generator-and-analyzer)
+  - [Diagnostics reference](#diagnostics-reference)
+  - [Inspecting the wire format](#inspecting-the-wire-format)
+  - [Error handling](#error-handling)
+- [MemoryPartitioner](#using-memorypartitioner)
+- [Building and testing](#building-and-testing)
+- [Project layout](#project-layout)
+
+## Installation
 
 ```sh
-dotnet add package StreamScribe --version 2.0.0
+dotnet add package StreamScribe --version 2.1.0
 ```
 
-#### Contents:
-* `IImmutableStream` - Stream with predefined `context`, usually it's used for read-only operations.
-* `IMutableStream` - Stream without predefined `context`, used for read and write operations.
-* `IInteractivePointer` - Used internally to keep track of the current pointer position for either the `IImmutableStream` or `IMutableStream`.
-* `MemoryPartitioner` - Zero-copy 'cut' of any `IEnumerable<byte>` / `ReadOnlyMemory<byte>` into separate chunks (+ `IAsyncEnumerable` streaming variant).
-* `MemoryChunk` - A `readonly record struct` with `ReadOnlyMemory<byte> Data` (slice, no copy) and `Position`.
-* `Endian` + `ScribeExtensions` - Endian-dispatch reads/writes, native-order helpers, 24/48-bit ints, varints (7-bit/LEB128/ZigZag), length-prefixed UTF-8 strings, Half/Guid/DateTime/Boolean, padding/alignment, `Slice`/`AsStream`/`Crc32`.
+## Quick start
 
-#### How to create streams:
-To create `IImmutableStream` or `IMutableStream` we'll use the `IStreamBuilder` and it's implementation `StreamBuilder` (or the static `StreamBuilder.CreateMutable/CreateImmutable` shortcuts).
+```csharp
+using StreamScribe.Serialization;
 
-`IMutableStream` without initial `context`:
+// 1. Annotate the model.
+[ScribeSerializable]
+public sealed partial class PlayerState
+{
+    [ScribeField(0)] public int Health { get; set; }
+    [ScribeField(1)] public string Name { get; set; } = "";
+}
+
+// 2. Serialize — no streams in sight.
+byte[] bytes = ScribeSerializer.Serialize(state);
+
+// 3. Deserialize.
+PlayerState copy = ScribeSerializer.Deserialize<PlayerState>(bytes);
+```
+
+Because the type is `partial`, the bundled Roslyn generator emits the serialization code at compile time (see [Source generator and analyzer](#source-generator-and-analyzer)). Non-partial types work identically through the reflection backend.
+
+## Streams
+
+The low-level layer: `IImmutableStream` (read-only over a predefined context), `IMutableStream` (read/write), and `IInteractivePointer` tracking the cursor. `MemoryChunk` is a zero-copy slice (`ReadOnlyMemory<byte> Data` + `Position`); `MemoryPartitioner` cuts sources into chunks.
+
+### Creating streams
+
+Use `IStreamBuilder` / `StreamBuilder`, or the static shortcuts:
+
 ```csharp
 using (var stream = StreamBuilder.GetInstance().BuildMutableStream())
 {
     stream.WriteUInt8(0xFF);
 }
 ```
-or with `context`:
+
+With an initial context:
+
 ```csharp
 IEnumerable<byte> context = new byte[1024];
 using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildMutableStream())
@@ -35,16 +87,8 @@ using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildMutabl
 }
 ```
 
-Same goes for `IImmutableStream`:
-```csharp
-using (var stream = StreamBuilder.GetInstance().BuildImmutableStream())
-{
-   var foo = stream.ReadUInt8();
-}
-```
+Same for `IImmutableStream`, except a context is always required:
 
-With one exception, since `IImmutableStream` needs some kind of context to be provided.
-`context` can be provided using `WithContext(IEnumerable<byte> context)`.
 ```csharp
 IEnumerable<byte> context = new byte[1024];
 using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildImmutableStream())
@@ -53,19 +97,354 @@ using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildImmuta
 }
 ```
 
-Endianness: every `BigEndian/LittleEndian` pair is kept, but new code should use the `Endian` parameter, which is required by mixed-endian protocols:
+`IStreamContext` exposes `Length`, `Position` and `Remaining`. Short reads throw `EndOfStreamException` (with position info) instead of `IndexOutOfRangeException`, and every read has a `Try*` twin.
+
+### Endianness
+
+Every `BigEndian`/`LittleEndian` pair is kept, but new code should pass the `Endian` parameter — required for mixed-endian protocols:
+
 ```csharp
-stream.WriteInt32(value, Endian.Big);   // == WriteInt32BigEndian(value)
+stream.WriteInt32(value, Endian.Big);    // == WriteInt32BigEndian(value)
 var v = stream.ReadInt32(Endian.Little); // == ReadInt32LittleEndian()
-stream.WriteNative(value);               // host order
+stream.WriteNative(value);               // host byte order
 stream.WriteUInt24(rgb, Endian.Big);     // 24-bit fields
 stream.WriteVarUInt32(len);              // LEB128 prefix
 stream.WriteStringU32(text);             // endian-free length-prefixed UTF-8
 ```
 
-`IStreamContext` now exposes `Length`, `Position` and `Remaining`, and short reads throw `EndOfStreamException` (with position info) instead of `IndexOutOfRangeException`. Every read has a `Try*` twin.
+## Attribute-driven serialization
 
-### Using `MemoryPartitioner`:
+Mark a type with `[ScribeSerializable]` and its members with `[ScribeField(order)]`. Declaration order does not matter — only `Order` defines the wire layout. This makes the format explicit, reviewable, and stable across refactors.
+
+### Declaring a model
+
+```csharp
+using StreamScribe.Serialization;
+
+[ScribeSerializable(DefaultEndian = Endian.Big)]
+public sealed partial class TelemetryPacket
+{
+    [ScribeField(0)] public uint DeviceId { get; set; }
+
+    [ScribeField(1, Format = ScribeFormat.VarUInt32)]
+    public uint SequenceNumber { get; set; }
+
+    [ScribeField(2, LengthPrefix = ScribeLengthPrefix.U16)]
+    public string Label { get; set; } = "";
+
+    [ScribeField(3)] public GpsCoordinate Location { get; set; } = new();
+
+    [ScribeField(4, Endian = Endian.Little)] // per-member override
+    public float BatteryVoltage { get; set; }
+}
+
+[ScribeSerializable]
+public struct GpsCoordinate
+{
+    [ScribeField(0)] public double Latitude { get; set; }
+    [ScribeField(1)] public double Longitude { get; set; }
+}
+```
+
+Rules:
+
+- `[ScribeSerializable]` applies to classes and structs. The type needs a parameterless constructor (it may be private); structs always qualify.
+- Only members explicitly marked with `[ScribeField]` participate; everything else is ignored. Members without the attribute are skipped silently, unless they carry `[ScribeIgnore]` together with `[ScribeField]` (an error, `SS1003`).
+- Fields and properties are equally supported, including non-public ones: properties need both a getter and a setter (either may be private); fields must not be read-only. Static members, indexers and init-only properties fail validation.
+- `Order` must be unique within the type hierarchy and `>= 0`, written either as `[ScribeField(0)]` or `[ScribeField(Order = 0)]`. The default `-1` ("not set") fails validation.
+- Inherited `[ScribeField]` members are supported by the reflection backend; the source generator reports `SS1011` and the type transparently falls back to reflection (identical bytes).
+- Nested member types must also carry `[ScribeSerializable]` and must be non-null when serializing.
+
+### Supported member types
+
+| Category | Types | Wire encoding |
+|---|---|---|
+| Integers | `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong` | Natural fixed width by default; see [Integer formats](#integer-formats) |
+| Other primitives | `float`, `double`, `Half`, `bool`, `char`, `Guid` | Fixed width (`bool` 1 byte, `char` UTF-16 code unit) |
+| Time & money | `DateTime` (UTC milliseconds), `TimeSpan` (ticks), `DateTimeOffset`, `decimal` | Fixed width |
+| Enums | Any enum | As its underlying integral type |
+| Text | `string` | UTF-8 by default (`null` encodes as empty); see [String encodings](#string-encodings) |
+| Blobs | `byte[]` | Raw bytes with length framing |
+| Collections | `T[]`, `List<T>` (single-dimensional) | Element count prefix + elements; elements may be primitives, enums, `string`, or nested models (no jagged/nested collections, no nullable elements) |
+| Nested | Any `[ScribeSerializable]` type | Inline, in field order |
+
+Not supported: multi-dimensional arrays, dictionaries, nullable value types, and `object`. These fail validation with `ScribeSerializationException` at runtime (and `SS1006`/`SS1012` at compile time for generated types).
+
+### Member options
+
+All options live on `[ScribeField]` and are compile-time constants:
+
+| Option | Applies to | Default | Meaning |
+|---|---|---|---|
+| `Order` | all | `-1` (required) | Wire position; ascending order defines the layout |
+| `Endian` | multi-byte members | class `DefaultEndian` (`Little`) | `Endian.Little` / `Endian.Big`; also selects U16/U32 prefix order and UTF-16 byte order |
+| `Format` | integrals + enums | `Default` | 24/48-bit packing or varints; see below |
+| `LengthPrefix` | `string`, `byte[]`, collections | class `DefaultLengthPrefix` (`Default` → `VarUInt32`) | How the length/count is framed; see below |
+| `FixedLength` | `string`, `byte[]`, collections | `0` (prefixed mode) | Exact byte count (`string`/`byte[]`) or exact element count (collections); no prefix is written |
+| `BitOffset` / `BitWidth` | bit-capable types | `0` (whole member) | Packs the member into a shared bit unit; see below |
+| `CountFrom` | `string`, `byte[]`, collections | `null` | Takes the count from an earlier integral member instead of a prefix |
+| `Optional` | whole members | `false` | Trailing members may be absent; see versioning |
+| `PadAfter` | whole members | `0` | Reserved zero bytes written after the member, skipped on read |
+| `TextEncoding` | `string` (+ `string` elements) | `Utf8` | `Utf8`, `Ascii`, `Latin1`, `Utf16` |
+
+Class-level defaults come from `[ScribeSerializable(DefaultEndian = ..., DefaultLengthPrefix = ...)]`.
+
+### Integer formats
+
+`Format` overrides the natural fixed-width encoding of integral and enum members:
+
+| Format | Valid for | Encoding |
+|---|---|---|
+| `Default` | all | Native width (`int` → 32 bit, `long` → 64 bit, …) |
+| `UInt24` | `int`, `uint`, enums on them | 24-bit unsigned |
+| `Int24` | `int`, enums on it | 24-bit signed (two's complement) |
+| `UInt48` | `int`, `uint`, `long`, `ulong`, enums | 48-bit unsigned |
+| `Int48` | `int`, `long`, enums | 48-bit signed (two's complement) |
+| `VarUInt32` | `uint`, non-negative `int`, enums | Unsigned LEB128, compact for small values |
+| `VarInt32` | `int`, enums | ZigZag + LEB128, compact for small magnitudes |
+| `SevenBit` | `int`, enums | 7-bit encoded integer (`BinaryWriter`-compatible) |
+
+Out-of-range values and mismatched member types fail validation. Any other member type with a non-default `Format` is rejected.
+
+### Length framing
+
+`LengthPrefix` controls how `string`, `byte[]` and collection lengths appear on the wire. For collections the prefix stores the **element count**; `string` elements inside a collection reuse the member's prefix for their own lengths.
+
+| Prefix | Framing |
+|---|---|
+| `Default` | Class default, ultimately `VarUInt32` |
+| `VarUInt32` | LEB128 count — compact for small lengths; the effective default |
+| `U8` | 1-byte count, max 255 |
+| `U16` / `U32` | 2-/4-byte count in the member's endianness |
+| `None` | No prefix. Requires `FixedLength` for `string`/`byte[]`; for collections only with a fixed element count of fixed-size elements (or self-delimiting nested elements) |
+
+Variable-size members need real framing: `None` without `FixedLength` (and without `CountFrom`) fails validation.
+
+### Fixed-size members and padding
+
+`FixedLength` switches a member to exact-size mode with no length prefix:
+
+```csharp
+[ScribeSerializable]
+public sealed partial class FixedRecord
+{
+    [ScribeField(0, FixedLength = 8)] public string Ticker { get; set; } = ""; // 8 bytes, zero-padded/truncated
+    [ScribeField(1, FixedLength = 4)] public byte[] Tag { get; set; } = new byte[4];
+    [ScribeField(2, FixedLength = 3)] public int[] Vec3 { get; set; } = new int[3]; // exactly 3 elements
+    [ScribeField(3, PadAfter = 2)] public ushort Flags { get; set; } // 2 reserved zero bytes follow
+}
+```
+
+Short `string`/`byte[]` payloads are zero-padded, long ones truncated. Collection payloads must contain exactly `FixedLength` elements on write.
+
+### Bit fields
+
+Give several members the same `Order` and carve them with `BitWidth`/`BitOffset` (bit 0 = least significant). They pack into one 8/16/32/64-bit storage unit — the smallest unit covering all fields:
+
+```csharp
+[ScribeSerializable]
+public sealed partial class PacketHeader
+{
+    [ScribeField(0, BitWidth = 2)] public uint Kind { get; set; }                   // bits 0-1
+    [ScribeField(0, BitOffset = 2, BitWidth = 3)] public uint Flags { get; set; }   // bits 2-4
+    [ScribeField(0, BitOffset = 5, BitWidth = 27)] public uint Length { get; set; }  // bits 5-31
+}
+```
+
+- Supported: `byte`/`sbyte`/`short`/`ushort`/`int`/`uint`/`long`/`ulong`, `bool` (exactly 1 bit), and enums. Signed types use two's complement; a field wider than its type is rejected.
+- Gaps are reserved bits: written zero, ignored when reading.
+- All fields in one unit must share the same endianness; overlapping fields fail validation; bit fields accept no other options (`Format`, `LengthPrefix`, `FixedLength`, `CountFrom`, `Optional`, `PadAfter`, `TextEncoding` are rejected).
+- For manual packing outside the serializer, `StreamScribe.Stream.BitPack` offers validated `GetBits`/`SetBits` (unsigned and signed, 8–64 bit) plus `PackUInt32/64` / `UnpackUInt32/64`.
+
+### Counts from another field
+
+`CountFrom` reads the element/byte count from an earlier integral member instead of a prefix — the standard shape for protocol frames with an explicit length header. On write, the payload must match the count source:
+
+```csharp
+[ScribeSerializable]
+public sealed partial class Frame
+{
+    [ScribeField(0)] public uint Length { get; set; }
+
+    [ScribeField(1, CountFrom = nameof(Length))]
+    public byte[] Payload { get; set; } = [];
+
+    [ScribeField(2)] public uint Trailer { get; set; }
+}
+```
+
+For `string` members the count is the **encoded byte count**; for collections it is the **element count**. The source must have a lower `Order` and be an integral (or enum) member.
+
+### Protocol versioning with Optional
+
+Trailing `Optional` members may be absent at the end of the stream — they keep their defaults when input runs out. New readers parse old data, and old readers simply stop before trailing bytes they do not know:
+
+```csharp
+// v2 of the protocol: v1 readers stop after Name; v2 readers get Level = 0 for old data.
+[ScribeSerializable]
+public sealed partial class PlayerProfile
+{
+    [ScribeField(0)] public string Name { get; set; } = "";
+    [ScribeField(1, Optional = true)] public int Level { get; set; }
+}
+```
+
+Rules: once one member is optional, every later member must be optional too; bit fields cannot be optional.
+
+### String encodings
+
+`TextEncoding` selects the `string` encoding; lengths are always **encoded byte counts**:
+
+| Value | Encoding |
+|---|---|
+| `Utf8` (default) | UTF-8 — variable, portable |
+| `Ascii` | 7-bit ASCII; characters outside 0–127 become `'?'` |
+| `Latin1` | ISO-8859-1, one byte per character |
+| `Utf16` | UTF-16 code units, byte-swapped for big-endian members |
+
+`Endian` also selects the U16/U32 length-prefix byte order. Fixed-size strings are byte-exact and zero-padded.
+
+### Custom converters
+
+A converter owns a member's bytes completely. Implement `ScribeConverter<T>` (or `IScribeConverter` directly) and attach it with `[ScribeConverter]`:
+
+```csharp
+public sealed class UnixSecondsConverter : ScribeConverter<DateTime>
+{
+    protected override void WriteTyped(IWriteContext s, DateTime value, ScribeFieldAttribute f, Endian e)
+        => s.WriteInt64((long)(value - DateTime.UnixEpoch).TotalSeconds, e);
+
+    protected override DateTime ReadTyped(IReadContext s, ScribeFieldAttribute f, Endian e)
+        => DateTime.UnixEpoch.AddSeconds(s.ReadInt64(e));
+}
+
+[ScribeSerializable]
+public sealed partial class Event
+{
+    [ScribeField(0)]
+    [ScribeConverter(typeof(UnixSecondsConverter))]
+    public DateTime At { get; set; }
+}
+```
+
+Framing options (`Format`, `LengthPrefix`, `FixedLength`, `BitWidth`, `CountFrom`) are rejected for converted members; `Endian`, `Optional` and `PadAfter` keep working and are passed in for the converter to honor.
+
+### Checksums with ScribeCrc32Converter
+
+The built-in `ScribeCrc32Converter` appends an IEEE CRC32 trailer covering every byte written before it. Attach it to a `uint` member placed after the protected data — the member value is ignored on write, and a mismatch throws on read:
+
+```csharp
+[ScribeSerializable]
+public sealed partial class SignedFrame
+{
+    [ScribeField(0)] public uint Length { get; set; }
+
+    [ScribeField(1, CountFrom = nameof(Length))]
+    public byte[] Data { get; set; } = [];
+
+    [ScribeField(2)]
+    [ScribeConverter(typeof(ScribeCrc32Converter))]
+    public uint Checksum { get; set; } // value ignored; computed on write, verified on read
+}
+```
+
+### Serializing and deserializing
+
+```csharp
+// Whole-buffer API — no streams in sight.
+byte[] bytes = ScribeSerializer.Serialize(state);
+var copy = ScribeSerializer.Deserialize<PlayerState>(bytes);
+
+// ...or straight through a stream (IWriteContext / IReadContext).
+stream.WriteObject(state);
+var read = stream.ReadObject<PlayerState>();
+
+// ReadOnlyMemory and per-call options are supported too.
+var m = ScribeSerializer.Deserialize<PlayerState>(memory, options);
+```
+
+`ScribeSerializer` caches validated per-type plans (`ClearCache()` drops them, e.g. in tests). Model problems throw `ScribeSerializationException`; truncated input still throws `EndOfStreamException`.
+
+### Safety limits
+
+Deserialization is bounded by `ScribeSerializerOptions`:
+
+```csharp
+var options = new ScribeSerializerOptions
+{
+    MaxArrayLength = 1_000_000, // max items/bytes per length-prefixed or fixed-size read
+    MaxDepth = 64,              // max nesting depth (nested types, collection elements)
+};
+var value = ScribeSerializer.Deserialize<Frame>(bytes, options);
+```
+
+Mutate `ScribeSerializerOptions.Default` to change process-wide behavior, or pass an instance per call. Hostile length prefixes and runaway nesting throw `ScribeSerializationException` instead of over-allocating.
+
+### Source generator and analyzer
+
+The `StreamScribe.Generators` Roslyn component ships with the library (referenced as an analyzer — no runtime dependency). For every `partial` `[ScribeSerializable]` type with a clean model it emits `ScribeWriteTo`/`ScribeReadFrom` methods on top of the shared `ScribeWire` backend: byte-identical to `ScribeSerializer`, but with no runtime reflection, so trimming and NativeAOT keep working:
+
+```csharp
+[ScribeSerializable]
+public sealed partial class PlayerState // <-- must be partial
+{
+    [ScribeField(0)] public int Health { get; set; }
+}
+
+byte[] bytes;
+using (var stream = StreamBuilder.CreateMutable())
+{
+    state.ScribeWriteTo(stream);
+    bytes = stream.ToArraySafe();
+}
+using (var read = StreamBuilder.CreateImmutable(bytes))
+{
+    var copy = PlayerState.ScribeReadFrom(read);
+}
+```
+
+Anything the generator cannot emit silently keeps using the reflection `ScribeSerializer` — the wire format is identical either way. Fallback cases: non-partial types (and non-partial containing types), members inherited from a base type, generic types, and unsupported member shapes.
+
+### Diagnostics reference
+
+The analyzer reports model problems at compile time:
+
+| ID | Severity | Meaning |
+|---|---|---|
+| `SS1001` | Error | Duplicate `[ScribeField]` Order values in one type |
+| `SS1002` | Error | An `Order` mixes bit fields with whole members — keep only bit fields at one `Order` |
+| `SS1003` | Error | A member has both `[ScribeField]` and `[ScribeIgnore]` — remove one |
+| `SS1004` | Error | A required member follows an optional one — optional members must be trailing |
+| `SS1005` | Error | A nested member type is missing `[ScribeSerializable]` |
+| `SS1006` | Error | Unsupported serialization model (member type, shape, or option combination) |
+| `SS1007` | Error | Invalid `CountFrom` (unknown source, wrong position, non-integral source, …) |
+| `SS1008` | Error | Invalid bit field (width, offset, overlap, endianness, type, …) |
+| `SS1009` | Warning | `[ScribeField]` on a member whose type is not `[ScribeSerializable]` — the member is ignored |
+| `SS1010` | Info | The type cannot use source generation and falls back to reflection — make it (and its containers) `partial` |
+| `SS1011` | Info | `[ScribeField]` members are inherited from a base type — the type uses the reflection serializer |
+| `SS1012` | Error | Invalid serializable member (static, indexer, init-only, read-only field, …) |
+
+Model errors also surface at runtime as `ScribeSerializationException` when the reflection path validates the plan.
+
+### Inspecting the wire format
+
+`ScribeDebug.DumpLayout<T>()` prints the resolved member layout when debugging a protocol:
+
+```csharp
+Console.WriteLine(ScribeDebug.DumpLayout<TelemetryPacket>());
+```
+
+### Error handling
+
+| Situation | Exception |
+|---|---|
+| Invalid model (bad orders, unsupported types, bad options, …) | `ScribeSerializationException` |
+| Truncated input | `EndOfStreamException` (with position info) |
+| Count/prefix exceeding `ScribeSerializerOptions` limits | `ScribeSerializationException` |
+| `CountFrom` mismatch on write, CRC mismatch on read | `ScribeSerializationException` |
+| `null` nested member on write | `ScribeSerializationException` |
+
+## Using `MemoryPartitioner`
 
 ```csharp
 using (var stream = StreamBuilder.GetInstance().BuildMutableStream())
@@ -84,3 +463,19 @@ await foreach (var chunk in MemoryPartitioner.GenerateChunksAsyncEnumerable(4096
     await socket.SendAsync(chunk.Data, ct);
 }
 ```
+
+## Building and testing
+
+```sh
+dotnet build -c Release
+dotnet test -c Release
+```
+
+The test suite (xUnit, 201 tests) covers the stream primitives, the reflection serializer, the generated-code parity (reflection vs. source-generated bytes must match), bit packing, and seeded fuzz round-trips.
+
+## Project layout
+
+- `src/StreamScribe` — the library: `Stream/` (streams, builder, extensions, `BitPack`), `Serialization/` (attributes, `ScribeSerializer`, `ScribeWire` backend, converters, debug helpers).
+- `src/StreamScribe.Generators` — the Roslyn component: `ScribeGenerator` (emits `ScribeWriteTo`/`ScribeReadFrom`), `ScribeAnalyzer` (`SS1001`–`SS1012`), shared `ScribeModel`.
+- `tests/StreamScribe.Tests` — xUnit suite, including generated/reflection parity tests.
+- `benchmarks/StreamScribe.Benchmarks` — BenchmarkDotNet harnesses.
