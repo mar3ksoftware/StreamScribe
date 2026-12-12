@@ -110,6 +110,7 @@ public interface IWriteContext
     /// </summary>
     /// <param name="context">The string to write to the stream.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringBigEndian(ReadOnlySpan<char> context);
 
     /// <summary>
@@ -118,6 +119,7 @@ public interface IWriteContext
     /// <param name="context">The string to write to the stream.</param>
     /// <param name="encoding">The encoding to use for the string.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringBigEndian(ReadOnlySpan<char> context, Encoding encoding);
 
     /// <summary>
@@ -126,6 +128,7 @@ public interface IWriteContext
     /// <param name="length">The length of the string to write to the stream.</param>
     /// <param name="context">The string to write to the stream.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringBigEndian(int length, ReadOnlySpan<char> context);
 
     /// <summary>
@@ -135,6 +138,7 @@ public interface IWriteContext
     /// <param name="context">The string to write to the stream.</param>
     /// <param name="encoding">The encoding to use for the string.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringBigEndian(int length, ReadOnlySpan<char> context, Encoding encoding);
 
     /// <summary>
@@ -142,6 +146,7 @@ public interface IWriteContext
     /// </summary>
     /// <param name="context">The string to write to the stream.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringLittleEndian(ReadOnlySpan<char> context);
 
     /// <summary>
@@ -150,6 +155,7 @@ public interface IWriteContext
     /// <param name="context">The string to write to the stream.</param>
     /// <param name="encoding">The encoding to use for the string.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringLittleEndian(ReadOnlySpan<char> context, Encoding encoding);
 
     /// <summary>
@@ -158,6 +164,7 @@ public interface IWriteContext
     /// <param name="length">The length of the string to write to the stream.</param>
     /// <param name="context">The string to write to the stream.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringLittleEndian(int length, ReadOnlySpan<char> context);
 
     /// <summary>
@@ -167,6 +174,7 @@ public interface IWriteContext
     /// <param name="context">The string to write to the stream.</param>
     /// <param name="encoding">The encoding to use for the string.</param>
     /// <returns>The updated write context.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use WriteStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     IWriteContext WriteStringLittleEndian(int length, ReadOnlySpan<char> context, Encoding encoding);
 
     /// <summary>

@@ -249,4 +249,38 @@ public sealed class ScribeExtensionsTests
         Assert.Equal(90, chunks[3].Position);
         Assert.Equal(source[95], chunks[3].Data.Span[5]);
     }
+
+    [Fact]
+    public void Crc32C_Matches_Known_Vector()
+    {
+        var s = NewStream();
+        foreach (var digit in "123456789"u8)
+        {
+            s.WriteUInt8(digit);
+        }
+        Assert.Equal(0xE3069283u, s.Crc32C());
+        Assert.NotEqual(s.Crc32(), s.Crc32C());
+    }
+
+    [Fact]
+    public void Span_Helpers_Work()
+    {
+        var s = NewStream();
+        s.WriteBytes(new byte[] { 1, 2, 3 });
+        Rewind(s);
+
+        Span<byte> buf = stackalloc byte[5];
+        Assert.Equal(3, s.ReadInto(buf));
+        Assert.Equal(new byte[] { 1, 2, 3 }, buf[..3].ToArray());
+
+        Rewind(s);
+        Span<byte> exact = stackalloc byte[3];
+        s.ReadExactly(exact);
+        Assert.Equal(new byte[] { 1, 2, 3 }, exact.ToArray());
+        Assert.Throws<EndOfStreamException>(() => s.ReadExactly(stackalloc byte[3]));
+
+        s.MoveTo(s.Length);
+        s.WriteSpan(new byte[] { 4, 5 });
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, s.ToArray());
+    }
 }

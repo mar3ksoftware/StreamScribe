@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 2.1.0 (unreleased)
 
 ### Toolchain
 - Retargeted `net6.0` (EOL) → `net8.0;net9.0;net10.0`, `LangVersion latest`.
@@ -20,6 +20,13 @@
 - Removed ~10 flaky tests (negative sizes, zero ranges, `Encoding` params, `start == Current`).
 
 ### Added (opt-in, nothing removed except recyclers below)
+- Attribute-driven serialization (`StreamScribe.Serialization`): `[ScribeSerializable]` + `[ScribeField(Order, Endian, Format, LengthPrefix, FixedLength)]` over fields and properties, nested types, enums, collections, `ScribeSerializer` (streams and `byte[]`) plus `WriteObject`/`ReadObject` stream extensions.
+- Bit fields: `[ScribeField(Order, BitOffset, BitWidth)]` groups packing into one 8/16/32/64-bit unit (signed two's complement, `bool`, enums), plus validated `StreamScribe.Stream.BitPack` utilities (`Get/SetBits`, signed variants, `Pack/UnpackUInt32/64`).
+- Serializer expressiveness: `CountFrom` (count stored in another member), trailing `Optional` members (version tolerance), `PadAfter` reserved bytes, `TextEncoding` (`Ascii`/`Latin1`/`Utf16`), custom `IScribeConverter`s with built-in `ScribeCrc32Converter`, new `TimeSpan`/`DateTimeOffset`/`decimal` codecs, `ScribeDebug.DumpLayout`.
+- Source generator + analyzer (`src/StreamScribe.Generators`, Roslyn 4.8, diagnostics `SS1001`-`SS1012`): emits trim-safe `ScribeWriteTo`/`ScribeReadFrom` for `partial` models via the shared `ScribeWire` backend (byte-identical to reflection, verified by `ScribeGeneratedTests` parity tests incl. seeded fuzz); everything else falls back to reflection.
+- Safety limits: `ScribeSerializerOptions` (`MaxArrayLength`, `MaxDepth`) on all `Deserialize` overloads; hostile prefixes throw instead of over-allocating.
+- New `Crc32C` (Castagnoli, hardware-accelerated) alongside unchanged `Crc32`; span helpers `ReadInto`/`ReadExactly`/`WriteSpan`.
+- `[Obsolete]` on the legacy byte-reversing `Read/WriteString*Endian` methods (use the `U8/U16/U32` helpers).
 - `Endian` enum + `Read/Write*(Endian)` dispatch; `HostEndian`; `*Native` helpers. Legacy `BigEndian/LittleEndian` pairs kept and tested equal.
 - 24-bit and 48-bit signed/unsigned ints, both endians.
 - Varints: 7-bit ints, unsigned LEB128, ZigZag s32.

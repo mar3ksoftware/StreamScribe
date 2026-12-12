@@ -96,24 +96,28 @@ public interface IReadContext
     ///     Reads a specified number of bytes from the stream and returns them as an array.
     /// </summary>
     /// <returns>The string value read from the stream.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     string ReadStringBigEndian(int length);
 
     /// <summary>
     ///     Reads a specified number of bytes from the stream and returns them as an array.
     /// </summary>
     /// <returns>The string value read from the stream.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     string ReadStringBigEndian(int length, Encoding encoding);
 
     /// <summary>
     ///     Reads a specified number of bytes from the stream and returns them as an array.
     /// </summary>
     /// <returns>The string value read from the stream.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     string ReadStringLittleEndian(int length);
 
     /// <summary>
     ///     Reads a specified number of bytes from the stream and returns them as an array.
     /// </summary>
     /// <returns>The string value read from the stream.</returns>
+    [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]
     string ReadStringLittleEndian(int length, Encoding encoding);
 
     /// <summary>

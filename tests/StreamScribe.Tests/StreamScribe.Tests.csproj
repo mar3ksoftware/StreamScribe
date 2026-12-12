@@ -5,6 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
+    <!-- Legacy reversed-string tests intentionally use [Obsolete] APIs.
+         SS1001-SS1012 are silenced here on purpose: the generator must still
+         run for the ScribeGeneratedTests parity models, but ScribeSerializerTests
+         deliberately declares invalid models to assert runtime exceptions,
+         which the analyzer would otherwise flag as compile-time errors. -->
+    <NoWarn>$(NoWarn);CS0618;SS1001;SS1002;SS1003;SS1004;SS1005;SS1006;SS1007;SS1008;SS1009;SS1010;SS1011;SS1012</NoWarn>
+
     <IsPackable>false</IsPackable>
     <NuGetAudit>true</NuGetAudit>
   </PropertyGroup>
@@ -25,6 +32,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\StreamScribe\StreamScribe.csproj" />
+  </ItemGroup>
+
+  <!-- Run the source generator for the ScribeGeneratedTests parity models.
+       ReferenceOutputAssembly=false keeps it out of the runtime closure.
+       (Analyzer diagnostics SS1001-SS1012 are muted above; invalid models are
+       asserted at runtime by ScribeSerializerTests on purpose.) -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>
