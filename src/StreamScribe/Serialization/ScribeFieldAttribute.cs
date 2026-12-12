@@ -114,6 +114,32 @@ public sealed class ScribeFieldAttribute : Attribute
     public int BitWidth { get; set; }
 
     /// <summary>
+    /// Gets or sets the name of an earlier <c>bool</c> member gating this member's
+    /// presence on the wire. When the referenced member is <c>false</c>, this member
+    /// is skipped entirely (no bytes are written); on read it keeps its default value
+    /// (<c>null</c> for nested reference types). Useful for protocol blocks that only
+    /// exist when a flag is set.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The condition member must be a <c>bool</c> with a strictly lower
+    /// <see cref="Order"/> value (so it is always decoded before this member) and
+    /// must itself always be present (not <see cref="Optional"/>). Conditions chain:
+    /// a condition member may itself be conditional. A conditional member cannot be
+    /// a bit field, cannot be <see cref="Optional"/>, and cannot serve as a
+    /// <see cref="CountFrom"/> source; its <see cref="CountFrom"/> source, if any,
+    /// must be unconditional.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// [ScribeField(0)] public bool HasAddress { get; set; }
+    /// [ScribeField(1, When = nameof(HasAddress))] public string Address { get; set; } = "";
+    /// </code>
+    /// </example>
+    public string? When { get; set; }
+
+    /// <summary>
     /// Gets or sets the name of an earlier integral member holding this member's
     /// count. No length prefix is written; on read the count comes from the decoded
     /// source value, on write the payload must match it. For <c>string</c> members

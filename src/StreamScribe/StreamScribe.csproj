@@ -26,7 +26,7 @@
     <NuGetAudit>true</NuGetAudit>
     <IsPackable>true</IsPackable>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -35,10 +35,17 @@
 
   <!-- Roslyn source generator + analyzer. Runs at compile time for this repo and
        for consumers built from source; ReferenceOutputAssembly=false keeps it out
-       of the runtime closure. NuGet analyzer payload wiring is verified on pack. -->
+       of the runtime closure. The PackTarget below ships the component under
+       analyzers/dotnet/cs so NuGet consumers get generation + diagnostics too. -->
   <ItemGroup>
     <ProjectReference Include="..\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
   </ItemGroup>
+
+  <Target Name="PackScribeGenerator" BeforeTargets="GenerateNuspec" DependsOnTargets="Build">
+    <ItemGroup>
+      <None Include="..\StreamScribe.Generators\bin\$(Configuration)\netstandard2.0\StreamScribe.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <None Include="..\..\LICENSE.txt">

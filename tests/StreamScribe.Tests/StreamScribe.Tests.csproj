@@ -10,11 +10,18 @@
          run for the ScribeGeneratedTests parity models, but ScribeSerializerTests
          deliberately declares invalid models to assert runtime exceptions,
          which the analyzer would otherwise flag as compile-time errors. -->
-    <NoWarn>$(NoWarn);CS0618;SS1001;SS1002;SS1003;SS1004;SS1005;SS1006;SS1007;SS1008;SS1009;SS1010;SS1011;SS1012</NoWarn>
+    <NoWarn>$(NoWarn);CS0618;SS1001;SS1002;SS1003;SS1004;SS1005;SS1006;SS1007;SS1008;SS1009;SS1010;SS1011;SS1012;SS1013</NoWarn>
 
     <IsPackable>false</IsPackable>
     <NuGetAudit>true</NuGetAudit>
   </PropertyGroup>
+
+  <!-- Golden wire vectors: frozen byte sequences asserted by ScribeGoldenVectorsTests. -->
+  <ItemGroup>
+    <Content Include="WireVectors\*.bin">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="AutoFixture.Xunit2" Version="4.18.1" />
@@ -28,6 +35,8 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <!-- In-memory Roslyn compiles for the differential backend tests. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,11 +44,14 @@
   </ItemGroup>
 
   <!-- Run the source generator for the ScribeGeneratedTests parity models.
-       ReferenceOutputAssembly=false keeps it out of the runtime closure.
+       ReferenceOutputAssembly=true (with OutputItemType=Analyzer) keeps the
+       generator running AND makes ScribeGenerator visible to the
+       ScribeDifferentialTests in-memory compiles. The DLL stays out of the
+       shipped package (IsPackable=false on tests).
        (Analyzer diagnostics SS1001-SS1012 are muted above; invalid models are
        asserted at runtime by ScribeSerializerTests on purpose.) -->
   <ItemGroup>
-    <ProjectReference Include="..\..\src\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
+    <ProjectReference Include="..\..\src\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="true" OutputItemType="Analyzer" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

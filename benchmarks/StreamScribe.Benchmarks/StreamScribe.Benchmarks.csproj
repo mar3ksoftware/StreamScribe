@@ -10,10 +10,17 @@
 
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.0" />
+    <PackageReference Include="MemoryPack" Version="1.22.0" />
+    <PackageReference Include="protobuf-net" Version="3.4.51" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\StreamScribe\StreamScribe.csproj" />
+  </ItemGroup>
+
+  <!-- Run the source generator for the ScribePlayer comparison model. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
   </ItemGroup>
 
 </Project>

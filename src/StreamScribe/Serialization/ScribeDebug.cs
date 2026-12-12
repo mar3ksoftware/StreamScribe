@@ -92,4 +92,114 @@ public static class ScribeDebug
 
         return output.ToString();
     }
+
+    /// <summary>
+    /// Computes a stable 64-bit layout hash of an annotated type's resolved wire
+    /// layout, rendered as 16 lowercase hexadecimal characters.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The hash covers everything that affects the bytes on the wire: member order,
+    /// kinds, types, endianness, formats, length framing, fixed sizes, bit packing,
+    /// count and condition sources, optionality, padding, text encoding and
+    /// converters. Member <em>names</em> are deliberately excluded (except as
+    /// <c>CountFrom</c>/<c>When</c> targets, where a rename breaks the reference),
+    /// so renaming a member without changing its encoding keeps the hash.
+    /// </para>
+    /// <para>
+    /// Record the hash in a test to detect accidental wire-format changes: any
+    /// layout edit changes the hash, and changing it on purpose means bumping the
+    /// protocol version. Nested types are covered by name only — hash nested models
+    /// separately for full coverage.
+    /// </para>
+    /// </remarks>
+    /// <typeparam name="T">The annotated type.</typeparam>
+    /// <returns>16 lowercase hexadecimal characters (FNV-1a, 64-bit).</returns>
+    /// <exception cref="ScribeSerializationException">The type is not usable for serialization.</exception>
+    public static string LayoutHash<T>()
+    {
+        return LayoutHash(typeof(T));
+    }
+
+    /// <summary>
+    /// Computes a stable 64-bit layout hash of an annotated type's resolved wire
+    /// layout, rendered as 16 lowercase hexadecimal characters. See
+    /// <see cref="LayoutHash{T}"/> for the covered properties and versioning use.
+    /// </summary>
+    /// <param name="type">The annotated type.</param>
+    /// <returns>16 lowercase hexadecimal characters (FNV-1a, 64-bit).</returns>
+    /// <exception cref="ScribeSerializationException">The type is not usable for serialization.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <c>null</c>.</exception>
+    public static string LayoutHash(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        var plan = ScribeSerializer.GetPlan(type);
+        var output = new StringBuilder();
+        output.Append(StableTypeName(plan.Type)).Append(';');
+        foreach (var member in plan.Members)
+        {
+            output.Append(member.Order).Append('|');
+            output.Append((int)member.Kind).Append('|');
+            output.Append(StableTypeName(member.MemberType)).Append('|');
+            output.Append(StableTypeName(member.CodecType)).Append('|');
+            output.Append(member.IsEnum ? '1' : '0').Append('|');
+            output.Append((int)member.Endian).Append('|');
+            output.Append((int)member.Format).Append('|');
+            output.Append((int)member.Prefix).Append('|');
+            output.Append(member.FixedLength).Append('|');
+            output.Append(member.BitOffset).Append('|');
+            output.Append(member.BitWidth).Append('|');
+            output.Append(member.CountFromName ?? "-").Append('|');
+            output.Append(member.WhenSourceName ?? "-").Append('|');
+            output.Append(member.IsOptional ? '1' : '0').Append('|');
+            output.Append(member.PadAfter).Append('|');
+            output.Append((int)member.TextEncoding).Append('|');
+            output.Append(member.Converter?.GetType().FullName ?? "-").Append(';');
+        }
+
+        return Fnv1a64(output.ToString());
+    }
+
+    private static string StableTypeName(Type type)
+    {
+        if (type.IsArray)
+        {
+            return StableTypeName(type.GetElementType()!) + "[]";
+        }
+
+        if (type.IsGenericType)
+        {
+            var definition = type.GetGenericTypeDefinition().FullName ?? type.Name;
+            var tick = definition.IndexOf('`');
+            var head = tick >= 0 ? definition.Substring(0, tick) : definition;
+            var args = new StringBuilder();
+            foreach (var argument in type.GetGenericArguments())
+            {
+                if (args.Length > 0)
+                {
+                    args.Append(',');
+                }
+
+                args.Append(StableTypeName(argument));
+            }
+
+            return head + "<" + args.ToString() + ">";
+        }
+
+        return type.FullName ?? type.Name;
+    }
+
+    private static string Fnv1a64(string text)
+    {
+        const ulong Offset = 14695981039346656037UL;
+        const ulong Prime = 1099511628211UL;
+        var hash = Offset;
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes(text))
+        {
+            hash ^= b;
+            hash *= Prime;
+        }
+
+        return hash.ToString("x16");
+    }
 }

@@ -112,6 +112,14 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor BadCondition = new DiagnosticDescriptor(
+        "SS1013",
+        "Invalid condition",
+        "{0}",
+        "StreamScribe.Serialization",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <summary>
     /// Gets the supported diagnostics.
     /// </summary>
@@ -127,7 +135,8 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         FieldWithoutSerializable,
         MakePartial,
         BaseMembersFallback,
-        InvalidMember);
+        InvalidMember,
+        BadCondition);
 
     /// <summary>
     /// Registers the symbol actions.
@@ -227,6 +236,7 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         CheckDuplicates(context, type, entries);
         CheckOptionalTrailing(context, type, entries);
         CheckCountSources(context, type, entries);
+        CheckConditionalMembers(context, type, entries);
 
         foreach (var entry in entries)
         {
@@ -500,6 +510,86 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
             {
                 Report(context, BadCountFrom, location,
                     $"Member '{label}' count source '{source.Symbol.Name}' must be an integral member (byte/sbyte/short/ushort/int/uint/long/ulong or enum).");
+            }
+        }
+    }
+
+    private static void CheckConditionalMembers(
+        SymbolAnalysisContext context,
+        INamedTypeSymbol type,
+        System.Collections.Generic.List<Entry> entries)
+    {
+        var byName = new System.Collections.Generic.Dictionary<string, Entry>(System.StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            byName[entry.Symbol.Name] = entry;
+        }
+
+        foreach (var entry in entries)
+        {
+            if (entry.Options.When is null)
+            {
+                continue;
+            }
+
+            var label = type.ToDisplayString() + "." + entry.Symbol.Name;
+            var location = AttrLocation(entry.Attr, entry.Symbol);
+            Entry? source;
+            if (!byName.TryGetValue(entry.Options.When!, out source) || source is null ||
+                SymbolEqualityComparer.Default.Equals(source.Symbol, entry.Symbol))
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' names unknown condition member '{entry.Options.When}'. Conditions reference an earlier bool member.");
+                continue;
+            }
+
+            if (source.Options.Order >= entry.Options.Order)
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' condition member '{source.Symbol.Name}' must come earlier (lower Order).");
+                continue;
+            }
+
+            if (source.MemberType.SpecialType != SpecialType.System_Boolean)
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' condition member '{source.Symbol.Name}' must be a bool member.");
+                continue;
+            }
+
+            if (source.Options.Optional)
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' condition member '{source.Symbol.Name}' must always be present (it cannot be Optional).");
+            }
+
+            if (entry.Options.IsBitField)
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' is a conditional bit field, which is not supported. Conditions apply to whole members.");
+            }
+
+            if (entry.Options.Optional)
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' combines When with Optional. Use one presence mechanism.");
+            }
+
+            foreach (var other in entries)
+            {
+                if (other.Options.CountFrom == entry.Symbol.Name)
+                {
+                    Report(context, BadCondition, location,
+                        $"Member '{label}' is conditional, so it cannot serve as a CountFrom source for '{type.ToDisplayString()}.{other.Symbol.Name}'.");
+                }
+            }
+
+            if (entry.Options.CountFrom is not null &&
+                byName.TryGetValue(entry.Options.CountFrom!, out var countSource) && countSource is not null &&
+                countSource.Options.When is not null)
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' count source '{countSource.Symbol.Name}' is conditional and may be absent. Count sources must be unconditional.");
             }
         }
     }
