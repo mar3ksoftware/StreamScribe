@@ -209,11 +209,22 @@ public static class ScribeSerializer
                     i++;
                 }
             }
-            else
+            else if (IsEnabled(value, plan, i))
             {
                 WriteMember(stream, value, plan, i);
             }
         }
+    }
+
+    private static bool IsEnabled(object container, ScribeTypePlan plan, int index)
+    {
+        var member = plan.Members[index];
+        if (member.WhenSourceIndex < 0)
+        {
+            return true;
+        }
+
+        return plan.Members[member.WhenSourceIndex].GetValue(container) is true;
     }
 
     private static object ReadPlan(IReadContext stream, ScribeTypePlan plan, ScribeSerializerOptions options, int depth)
@@ -238,6 +249,15 @@ public static class ScribeSerializer
                 if (member.IsOptional && IsAtEnd(stream))
                 {
                     break;
+                }
+
+                if (member.WhenSourceIndex >= 0 && values[member.WhenSourceIndex] is not true)
+                {
+                    // Absent conditional members read as the CLR default, even when
+                    // a property initializer ran during construction (mirrors the
+                    // `default!` branch the source generator emits).
+                    member.SetValue(instance, member.MemberType.IsValueType ? Activator.CreateInstance(member.MemberType) : null);
+                    continue;
                 }
 
                 var value = ReadMember(stream, member, values, options, depth);

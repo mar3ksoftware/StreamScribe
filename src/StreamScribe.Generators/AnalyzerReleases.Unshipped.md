@@ -17,3 +17,4 @@ SS1009 | StreamScribe.Serialization | Warning | FieldWithoutSerializable
 SS1010 | StreamScribe.Serialization | Info | MakePartial
 SS1011 | StreamScribe.Serialization | Info | BaseMembersFallback
 SS1012 | StreamScribe.Serialization | Error | InvalidMember
+SS1013 | StreamScribe.Serialization | Error | BadCondition

@@ -20,6 +20,7 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
   - [Fixed-size members and padding](#fixed-size-members-and-padding)
   - [Bit fields](#bit-fields)
   - [Counts from another field](#counts-from-another-field)
+  - [Conditional members with When](#conditional-members-with-when)
   - [Protocol versioning with Optional](#protocol-versioning-with-optional)
   - [String encodings](#string-encodings)
   - [Custom converters](#custom-converters)
@@ -37,7 +38,7 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 2.1.0
+dotnet add package StreamScribe --version 2.2.0
 ```
 
 ## Quick start
@@ -183,6 +184,7 @@ All options live on `[ScribeField]` and are compile-time constants:
 | `FixedLength` | `string`, `byte[]`, collections | `0` (prefixed mode) | Exact byte count (`string`/`byte[]`) or exact element count (collections); no prefix is written |
 | `BitOffset` / `BitWidth` | bit-capable types | `0` (whole member) | Packs the member into a shared bit unit; see below |
 | `CountFrom` | `string`, `byte[]`, collections | `null` | Takes the count from an earlier integral member instead of a prefix |
+| `When` | whole members | `null` | Present only when the named earlier `bool` member is `true` |
 | `Optional` | whole members | `false` | Trailing members may be absent; see versioning |
 | `PadAfter` | whole members | `0` | Reserved zero bytes written after the member, skipped on read |
 | `TextEncoding` | `string` (+ `string` elements) | `Utf8` | `Utf8`, `Ascii`, `Latin1`, `Utf16` |
@@ -274,6 +276,24 @@ public sealed partial class Frame
 ```
 
 For `string` members the count is the **encoded byte count**; for collections it is the **element count**. The source must have a lower `Order` and be an integral (or enum) member.
+
+### Conditional members with When
+
+`When` gates a member on an earlier `bool` flag: when the flag is `false` the member occupies zero bytes, and on read it keeps its default value:
+
+```csharp
+[ScribeSerializable]
+public sealed partial class TelemetryOrDebug
+{
+    [ScribeField(0)] public bool HasDebug { get; set; }
+
+    [ScribeField(1, When = nameof(HasDebug))] public string DebugLog { get; set; } = "";
+
+    [ScribeField(2)] public uint Checksum { get; set; }
+}
+```
+
+Rules: the flag has a strictly lower `Order`, is `bool` and unconditional; conditions chain (a flag may itself be conditional); a conditional member is a whole, non-optional member and cannot serve as a `CountFrom` source (its own `CountFrom` source must be unconditional). Bit-field flags are allowed — only bit-field *dependents* are rejected.
 
 ### Protocol versioning with Optional
 
@@ -403,7 +423,7 @@ using (var read = StreamBuilder.CreateImmutable(bytes))
 }
 ```
 
-Anything the generator cannot emit silently keeps using the reflection `ScribeSerializer` — the wire format is identical either way. Fallback cases: non-partial types (and non-partial containing types), members inherited from a base type, generic types, and unsupported member shapes.
+Anything the generator cannot emit silently keeps using the reflection `ScribeSerializer` — the wire format is identical either way. Fallback cases: non-partial types (and non-partial containing types), members inherited from a base type, generic types, and unsupported member shapes. For `SS1010` the IDE offers a "Make partial" code fix.
 
 ### Diagnostics reference
 
@@ -423,6 +443,7 @@ The analyzer reports model problems at compile time:
 | `SS1010` | Info | The type cannot use source generation and falls back to reflection — make it (and its containers) `partial` |
 | `SS1011` | Info | `[ScribeField]` members are inherited from a base type — the type uses the reflection serializer |
 | `SS1012` | Error | Invalid serializable member (static, indexer, init-only, read-only field, …) |
+| `SS1013` | Error | Invalid condition (`When` target missing, not `bool`, not earlier, or illegal combination) |
 
 Model errors also surface at runtime as `ScribeSerializationException` when the reflection path validates the plan.
 
@@ -434,6 +455,8 @@ Model errors also surface at runtime as `ScribeSerializationException` when the 
 Console.WriteLine(ScribeDebug.DumpLayout<TelemetryPacket>());
 ```
 
+`ScribeDebug.LayoutHash<T>()` returns a stable 16-hex-character hash of everything that affects wire bytes — record it in a test and treat any change as a protocol break. The byte-level contract lives in `docs/WIRE-SPEC.md`.
+
 ### Error handling
 
 | Situation | Exception |
@@ -442,6 +465,7 @@ Console.WriteLine(ScribeDebug.DumpLayout<TelemetryPacket>());
 | Truncated input | `EndOfStreamException` (with position info) |
 | Count/prefix exceeding `ScribeSerializerOptions` limits | `ScribeSerializationException` |
 | `CountFrom` mismatch on write, CRC mismatch on read | `ScribeSerializationException` |
+| Absent conditional read as default (`null` for nested) | by design, no exception |
 | `null` nested member on write | `ScribeSerializationException` |
 
 ## Using `MemoryPartitioner`
@@ -471,11 +495,19 @@ dotnet build -c Release
 dotnet test -c Release
 ```
 
-The test suite (xUnit, 201 tests) covers the stream primitives, the reflection serializer, the generated-code parity (reflection vs. source-generated bytes must match), bit packing, and seeded fuzz round-trips.
+The xUnit suite covers the stream primitives, the reflection serializer, generated/reflection parity, bit packing, and seeded fuzz round-trips. On top of that:
+
+- **Golden wire vectors** (`tests/StreamScribe.Tests/WireVectors/*.bin`): frozen byte sequences every backend must reproduce. If you intentionally change the wire format, re-record with `SCRIBE_RECORD_VECTORS=1 dotnet test -c Release` and review the `git diff` of the `.bin` files.
+- **Differential backend tests**: compile random models in-memory with the real `ScribeGenerator` and require reflection bytes == generated bytes. Invalid models must fail on both sides (no generated code + `ScribeSerializationException`).
+- **Model fuzzer**: builds random valid/invalid types at runtime with `Reflection.Emit` and round-trips them through the reflection backend.
+- **Benchmarks** (BenchmarkDotNet, incl. MemoryPack/protobuf-net comparisons): `dotnet run -c Release --project benchmarks/StreamScribe.Benchmarks --filter *SerializationComparison*`.
+- **CI** (`.github/workflows/dotnet.yml`): build, test, `dotnet pack` with an analyzer-payload check (`analyzers/dotnet/cs/` inside the nupkg), and a trimmed publish + run of `samples/TrimSmoke` (generated-path only, NativeAOT-friendly).
 
 ## Project layout
 
 - `src/StreamScribe` — the library: `Stream/` (streams, builder, extensions, `BitPack`), `Serialization/` (attributes, `ScribeSerializer`, `ScribeWire` backend, converters, debug helpers).
-- `src/StreamScribe.Generators` — the Roslyn component: `ScribeGenerator` (emits `ScribeWriteTo`/`ScribeReadFrom`), `ScribeAnalyzer` (`SS1001`–`SS1012`), shared `ScribeModel`.
-- `tests/StreamScribe.Tests` — xUnit suite, including generated/reflection parity tests.
+- `src/StreamScribe.Generators` — the Roslyn component: `ScribeGenerator` (emits `ScribeWriteTo`/`ScribeReadFrom`), `ScribeAnalyzer` (`SS1001`–`SS1013`), the `SS1010` "Make partial" code fix, shared `ScribeModel`.
+- `tests/StreamScribe.Tests` — xUnit suite, including golden vectors, differential tests and the model fuzzer.
 - `benchmarks/StreamScribe.Benchmarks` — BenchmarkDotNet harnesses.
+- `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path.
+- `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.

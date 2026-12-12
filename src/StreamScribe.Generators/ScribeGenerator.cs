@@ -137,6 +137,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         internal int ResolvedPrefix = 5;
         internal bool IsBitField;
         internal string? CountFrom;
+        internal string? When;
     }
 
     private sealed class GenContainer
@@ -319,6 +320,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
                 MemberIsValueType = memberType.IsValueType,
                 IsBitField = options.IsBitField,
                 CountFrom = options.CountFrom,
+                When = options.When,
             };
 
             if (!FillTypeDetails(member))
@@ -660,6 +662,11 @@ public sealed class ScribeGenerator : IIncrementalGenerator
             }
         }
 
+        if (!ValidateConditionals(members))
+        {
+            return false;
+        }
+
         var seenOptional = false;
         foreach (var member in members)
         {
@@ -681,6 +688,78 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         return true;
     }
 
+    private static bool ValidateConditionals(System.Collections.Generic.List<GenMember> members)
+    {
+        var indexByName = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        for (var i = 0; i < members.Count; i++)
+        {
+            // Duplicate member names are rejected by the analyzer (SS1012 path);
+            // the generator only needs a lookup, first wins.
+            if (!indexByName.ContainsKey(members[i].Name))
+            {
+                indexByName[members[i].Name] = i;
+            }
+        }
+
+        for (var i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            if (member.When is null)
+            {
+                continue;
+            }
+
+            if (!indexByName.TryGetValue(member.When, out var sourceIndex) || sourceIndex == i)
+            {
+                return false;
+            }
+
+            var source = members[sourceIndex];
+            if (source.Options.Order >= member.Options.Order)
+            {
+                return false;
+            }
+
+            if (source.MemberType is null || source.MemberType.SpecialType != SpecialType.System_Boolean)
+            {
+                return false;
+            }
+
+            if (source.Options.Optional)
+            {
+                return false;
+            }
+
+            if (member.IsBitField || member.Options.Optional)
+            {
+                return false;
+            }
+
+            foreach (var other in members)
+            {
+                if (other.CountFrom == member.Name)
+                {
+                    return false;
+                }
+            }
+
+            if (member.CountFrom is not null)
+            {
+                if (!indexByName.TryGetValue(member.CountFrom, out var countIndex))
+                {
+                    return false;
+                }
+
+                if (members[countIndex].When is not null)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     private static bool ValidateMember(GenMember member)
     {
         var o = member.Options;
@@ -692,7 +771,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
             }
 
             if (o.Format != 0 || o.Prefix != 0 || o.FixedLength != 0 || o.CountFrom is not null ||
-                o.PadAfter != 0 || o.Optional || o.Encoding != 0 || member.ConverterDisplay is not null)
+                o.PadAfter != 0 || o.Optional || o.Encoding != 0 || o.When is not null || member.ConverterDisplay is not null)
             {
                 return false;
             }
@@ -1121,6 +1200,20 @@ public sealed class ScribeGenerator : IIncrementalGenerator
 
     private static void EmitWriteMember(GenMember member, int index, System.Text.StringBuilder sb, string indent)
     {
+        if (member.When is not null)
+        {
+            sb.AppendLine(indent + "if (this.@" + member.When + ")");
+            sb.AppendLine(indent + "{");
+            EmitWriteMemberCore(member, index, sb, indent + "    ");
+            sb.AppendLine(indent + "}");
+            return;
+        }
+
+        EmitWriteMemberCore(member, index, sb, indent);
+    }
+
+    private static void EmitWriteMemberCore(GenMember member, int index, System.Text.StringBuilder sb, string indent)
+    {
         var v = "this.@" + member.Name;
         if (member.ConverterDisplay is not null)
         {
@@ -1382,6 +1475,25 @@ public sealed class ScribeGenerator : IIncrementalGenerator
     }
 
     private static void EmitReadMember(GenMember member, int index, System.Text.StringBuilder sb, string indent)
+    {
+        if (member.When is not null)
+        {
+            var target = "__result.@" + member.Name;
+            sb.AppendLine(indent + "if (__result.@" + member.When + ")");
+            sb.AppendLine(indent + "{");
+            EmitReadMemberCore(member, index, sb, indent + "    ");
+            sb.AppendLine(indent + "}");
+            sb.AppendLine(indent + "else");
+            sb.AppendLine(indent + "{");
+            sb.AppendLine(indent + "    " + target + " = default!;");
+            sb.AppendLine(indent + "}");
+            return;
+        }
+
+        EmitReadMemberCore(member, index, sb, indent);
+    }
+
+    private static void EmitReadMemberCore(GenMember member, int index, System.Text.StringBuilder sb, string indent)
     {
         var target = "__result.@" + member.Name;
         if (member.ConverterDisplay is not null)

@@ -52,6 +52,7 @@ internal sealed class FieldOptions
     internal int BitOffset;
     internal int BitWidth;
     internal string? CountFrom;
+    internal string? When;
     internal bool Optional;
     internal int PadAfter;
     internal int Encoding;
@@ -157,6 +158,7 @@ internal static class ScribeModel
         options.BitOffset = NamedInt(attr, "BitOffset", 0);
         options.BitWidth = NamedInt(attr, "BitWidth", 0);
         options.CountFrom = NamedString(attr, "CountFrom");
+        options.When = NamedString(attr, "When");
         options.Optional = NamedBool(attr, "Optional", false);
         options.PadAfter = NamedInt(attr, "PadAfter", 0);
         options.Encoding = NamedInt(attr, "TextEncoding", 0);

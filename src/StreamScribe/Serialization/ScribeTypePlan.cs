@@ -40,6 +40,8 @@ internal sealed class ScribeMemberPlan
     internal bool IsBitField;
     internal int BitOffset;
     internal int BitWidth;
+    internal string? WhenSourceName;
+    internal int WhenSourceIndex = -1;
     internal string? CountFromName;
     internal int CountFromIndex = -1;
     internal Type CountFromCodecType = typeof(int);
@@ -227,10 +229,26 @@ internal sealed class ScribeTypePlan
                     $"Type '{type.FullName}' has duplicate [ScribeField] Order values: {string.Join(", ", duplicates)}.");
             }
 
-            members.Sort((a, b) => a.Order.CompareTo(b.Order));
+            members.Sort((a, b) =>
+            {
+                var order = a.Order.CompareTo(b.Order);
+                if (order != 0)
+                {
+                    return order;
+                }
+
+                var offset = a.BitOffset.CompareTo(b.BitOffset);
+                if (offset != 0)
+                {
+                    return offset;
+                }
+
+                return string.CompareOrdinal(a.Name, b.Name);
+            });
 
             ValidateTrailingOptional(members, type);
             ResolveCountSources(members, type);
+            ResolveConditionSources(members, type);
             var bitGroups = BuildBitGroups(members, type);
 
             return new ScribeTypePlan { Type = type, Members = members.ToArray(), BitGroups = bitGroups };
@@ -298,6 +316,7 @@ internal sealed class ScribeTypePlan
             Endian = attr.HasEndian ? attr.Endian : classAttr.DefaultEndian,
             Format = attr.Format,
             FixedLength = attr.FixedLength,
+            WhenSourceName = attr.When,
             CountFromName = attr.CountFrom,
             IsOptional = attr.Optional,
             PadAfter = attr.PadAfter,
@@ -578,6 +597,94 @@ internal sealed class ScribeTypePlan
             member.CountFromIndex = sourceIndex;
             member.CountFromCodecType = source.CodecType;
             member.CountFromIsEnum = source.IsEnum;
+        }
+    }
+
+    private static void ResolveConditionSources(List<ScribeMemberPlan> members, Type type)
+    {
+        var indexByName = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < members.Count; i++)
+        {
+            if (indexByName.ContainsKey(members[i].Name))
+            {
+                throw new ScribeSerializationException(
+                    $"Type '{type.FullName}' has duplicate member name '{members[i].Name}', which is ambiguous with When/CountFrom. Rename one member.");
+            }
+
+            indexByName[members[i].Name] = i;
+        }
+
+        for (var i = 0; i < members.Count; i++)
+        {
+            var member = members[i];
+            if (member.WhenSourceName == null)
+            {
+                continue;
+            }
+
+            if (!indexByName.TryGetValue(member.WhenSourceName, out var sourceIndex))
+            {
+                throw new ScribeSerializationException(
+                    $"Member '{type.FullName}.{member.Name}' names unknown condition member '{member.WhenSourceName}'. Conditions reference an earlier bool member.");
+            }
+
+            if (sourceIndex == i)
+            {
+                throw new ScribeSerializationException(
+                    $"Member '{type.FullName}.{member.Name}' cannot condition on itself.");
+            }
+
+            var source = members[sourceIndex];
+            if (source.Order >= member.Order)
+            {
+                throw new ScribeSerializationException(
+                    $"Member '{type.FullName}.{member.Name}' condition member '{source.Name}' must come earlier (lower Order).");
+            }
+
+            if (source.MemberType != typeof(bool))
+            {
+                throw new ScribeSerializationException(
+                    $"Member '{type.FullName}.{member.Name}' condition member '{source.Name}' must be a bool member.");
+            }
+
+            if (source.IsOptional)
+            {
+                throw new ScribeSerializationException(
+                    $"Member '{type.FullName}.{member.Name}' condition member '{source.Name}' must always be present (it cannot be Optional).");
+            }
+
+            if (member.IsBitField)
+            {
+                throw new ScribeSerializationException(
+                    $"Member '{type.FullName}.{member.Name}' is a conditional bit field, which is not supported. Conditions apply to whole members.");
+            }
+
+            if (member.IsOptional)
+            {
+                throw new ScribeSerializationException(
+                    $"Member '{type.FullName}.{member.Name}' combines When with Optional. Use one presence mechanism.");
+            }
+
+            member.WhenSourceIndex = sourceIndex;
+
+            for (var k = 0; k < members.Count; k++)
+            {
+                if (members[k].CountFromName == member.Name)
+                {
+                    throw new ScribeSerializationException(
+                        $"Member '{type.FullName}.{member.Name}' is conditional, so it cannot serve as a CountFrom source for '{members[k].Name}'.");
+                }
+            }
+
+            if (member.CountFromName != null)
+            {
+                var countSource = members[indexByName[member.CountFromName]];
+                if (countSource.WhenSourceName != null)
+                {
+                    throw new ScribeSerializationException(
+                        $"Member '{type.FullName}.{member.Name}' count source '{countSource.Name}' is conditional and may be absent. Count sources must be unconditional.");
+                }
+            }
         }
     }
 
