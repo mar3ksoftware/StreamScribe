@@ -309,6 +309,10 @@ public sealed class ScribeDifferentialTests
         {
             "using StreamScribe.Serialization;" + InternalsVisibleTo + "namespace ScribeDiff; [ScribeSerializable] public sealed partial class BadWhenMissing { [ScribeField(0)] public bool Flag { get; set; } [ScribeField(1, When = \"Nope\")] public int Value { get; set; } }",
         };
+        yield return new object[]
+        {
+            "using StreamScribe.Serialization;" + InternalsVisibleTo + "namespace ScribeDiff; [ScribeSerializable] [ScribeUnionCase(1, typeof(BadUnionCase))] public partial class BadUnionShape { [ScribeField(0)] public int Id { get; set; } } [ScribeSerializable] public sealed partial class BadUnionCase : BadUnionShape { [ScribeField(0)] public int A { get; set; } }",
+        };
     }
 
     [Theory]
@@ -316,7 +320,8 @@ public sealed class ScribeDifferentialTests
     public void Invalid_Model_No_Generated_Code_And_Reflection_Throws(string source)
     {
         var assembly = CompileWithGenerator(source);
-        var modelType = assembly.GetTypes().First(t => t.Name.StartsWith("Bad", StringComparison.Ordinal));
+        var modelType = assembly.GetTypes().Single(t => t.Namespace == "ScribeDiff" &&
+            t.Name.StartsWith("Bad", StringComparison.Ordinal) && t.BaseType == typeof(object));
         // Full flags: a public-only lookup would pass vacuously even if the
         // generator wrongly emitted an internal method.
         Assert.Null(modelType.GetMethod("ScribeWriteTo", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));

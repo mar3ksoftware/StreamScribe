@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.CodeActions;
 using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using System.Composition;
 
 namespace StreamScribe.Generators;
 
@@ -14,9 +15,7 @@ namespace StreamScribe.Generators;
 /// Code fix for <c>SS1010</c>: adds the missing <c>partial</c> modifier to the
 /// flagged type and any non-partial containing types, enabling source generation.
 /// </summary>
-// Note: no [Shared] attribute on purpose — System.Composition is not referenced
-// by this project, and a non-shared lifetime is fine for a code fix.
-[ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(ScribeMakePartialFix))]
+[ExportCodeFixProvider(LanguageNames.CSharp, Name = nameof(ScribeMakePartialFix)), Shared]
 internal sealed class ScribeMakePartialFix : CodeFixProvider
 {
     /// <summary>

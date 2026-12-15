@@ -78,6 +78,7 @@ internal static class ScribeModel
     internal const string FieldName = "StreamScribe.Serialization.ScribeFieldAttribute";
     internal const string IgnoreName = "StreamScribe.Serialization.ScribeIgnoreAttribute";
     internal const string ConverterName = "StreamScribe.Serialization.ScribeConverterAttribute";
+    internal const string UnionCaseName = "StreamScribe.Serialization.ScribeUnionCaseAttribute";
 
     internal static bool HasAttribute(ISymbol symbol, string fullName)
     {
@@ -193,6 +194,47 @@ internal static class ScribeModel
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Reads the inline converter name from a <c>[ScribeConverter("name")]</c>
+    /// attribute, or <c>null</c> for class converters.
+    /// </summary>
+    internal static string? ConverterNameDisplay(AttributeData attr)
+    {
+        if (attr.ConstructorArguments.Length > 0 &&
+            attr.ConstructorArguments[0].Value is string name)
+        {
+            return name;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Reads the <c>[ScribeUnionCase]</c> attributes declared on a type.
+    /// </summary>
+    internal static System.Collections.Generic.List<(int Tag, ITypeSymbol CaseType, AttributeData Attr)> ReadUnionCases(
+        INamedTypeSymbol type)
+    {
+        var result = new System.Collections.Generic.List<(int Tag, ITypeSymbol CaseType, AttributeData Attr)>();
+        foreach (var attr in type.GetAttributes())
+        {
+            if (attr.AttributeClass is null ||
+                attr.AttributeClass.ToDisplayString() != UnionCaseName)
+            {
+                continue;
+            }
+
+            if (attr.ConstructorArguments.Length >= 2 &&
+                attr.ConstructorArguments[0].Value is int tag &&
+                attr.ConstructorArguments[1].Value is ITypeSymbol caseType)
+            {
+                result.Add((tag, caseType, attr));
+            }
+        }
+
+        return result;
     }
 
     internal static bool IsNullable(ITypeSymbol type)

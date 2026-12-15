@@ -119,12 +119,40 @@ public sealed class ScribeConverterAttribute : Attribute
     /// </param>
     public ScribeConverterAttribute(Type converterType)
     {
+        ArgumentNullException.ThrowIfNull(converterType);
         ConverterType = converterType;
     }
 
     /// <summary>
-    /// Gets the converter type. Must implement <see cref="IScribeConverter"/> and
-    /// expose a parameterless constructor.
+    /// Initializes a new instance of the <see cref="ScribeConverterAttribute"/> class
+    /// for a named inline converter.
     /// </summary>
-    public Type ConverterType { get; }
+    /// <remarks>
+    /// Attribute arguments cannot carry lambdas, so inline converters are registered
+    /// in code with <see cref="ScribeConverters.Register{T}"/> and referenced here by
+    /// name. The name is resolved from the registry at serialization time, so the
+    /// registration must run before the first serialize/deserialize call (e.g. in a
+    /// static constructor or startup path). Inline converters are backed by delegates
+    /// and are not trim-safe: AOT builds should keep using converter classes.
+    /// </remarks>
+    /// <param name="converterName">
+    /// The name passed to <see cref="ScribeConverters.Register{T}"/>. Resolution is
+    /// case-sensitive; an unregistered name throws at serialization time.
+    /// </param>
+    public ScribeConverterAttribute(string converterName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(converterName);
+        ConverterName = converterName;
+    }
+
+    /// <summary>
+    /// Gets the converter type. Must implement <see cref="IScribeConverter"/> and
+    /// expose a parameterless constructor. <c>null</c> for named inline converters.
+    /// </summary>
+    public Type? ConverterType { get; }
+
+    /// <summary>
+    /// Gets the registered inline converter name. <c>null</c> for class converters.
+    /// </summary>
+    public string? ConverterName { get; }
 }

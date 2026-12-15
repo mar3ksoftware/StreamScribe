@@ -34,6 +34,11 @@ public sealed class ScribeGenerator : IIncrementalGenerator
     private const string IRC = "global::StreamScribe.Stream.Generic.IReadContext";
     private const string ISC = "global::StreamScribe.Stream.Generic.IStreamContext";
 
+    private static string EscapeLiteral(string value)
+    {
+        return value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", "\\r");
+    }
+
     /// <summary>
     /// Registers the syntax provider and the source output.
     /// </summary>
@@ -93,6 +98,8 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         SourceProductionContext context)
     {
         var seen = new System.Collections.Generic.HashSet<ISymbol>(SymbolEqualityComparer.Default);
+        var models = new System.Collections.Generic.List<(INamedTypeSymbol Symbol, GenType Model)>();
+        var emittedTypes = new System.Collections.Generic.HashSet<ISymbol>(SymbolEqualityComparer.Default);
         foreach (var symbol in symbols)
         {
             if (symbol is null)
@@ -111,7 +118,25 @@ public sealed class ScribeGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var text = Emit(model);
+            models.Add((symbol, model));
+            emittedTypes.Add(symbol);
+        }
+
+        foreach (var (symbol, model) in models)
+        {
+            // Check the models actually emitted in this compilation. A base
+            // type with only an attribute may use the reflection path instead.
+            var hidesGeneratedMethods = false;
+            for (var b = symbol.BaseType; b is not null; b = b.BaseType)
+            {
+                if (emittedTypes.Contains(b))
+                {
+                    hidesGeneratedMethods = true;
+                    break;
+                }
+            }
+
+            var text = Emit(model, hidesGeneratedMethods);
             context.AddSource(model.HintName, text);
         }
     }
@@ -122,6 +147,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         internal TypeFacts Facts = new TypeFacts();
         internal FieldOptions Options = new FieldOptions();
         internal string? ConverterDisplay;
+        internal string? ConverterName;
         internal ITypeSymbol? MemberType;
         internal ITypeSymbol? CodecSymbol;
         internal ITypeSymbol? ElementCodecSymbol;
@@ -160,6 +186,14 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         internal System.Collections.Generic.List<GenMember> Members = new System.Collections.Generic.List<GenMember>();
         internal System.Collections.Generic.List<GenBitGroup> BitGroups = new System.Collections.Generic.List<GenBitGroup>();
         internal bool HasOptional;
+        internal bool IsUnion;
+        internal System.Collections.Generic.List<GenUnionCase> UnionCases = new System.Collections.Generic.List<GenUnionCase>();
+    }
+
+    private sealed class GenUnionCase
+    {
+        internal int Tag;
+        internal string CaseDisplay = string.Empty;
     }
 
     private sealed class GenBitGroup
@@ -171,8 +205,114 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         internal System.Collections.Generic.List<GenMember> Members = new System.Collections.Generic.List<GenMember>();
     }
 
+    private static GenType? TryCreateUnionModel(
+        INamedTypeSymbol type,
+        System.Collections.Generic.List<(int Tag, Microsoft.CodeAnalysis.ITypeSymbol CaseType, Microsoft.CodeAnalysis.AttributeData Attr)> unionCases)
+    {
+        if (type.TypeKind != TypeKind.Class || type.IsStatic || !type.IsAbstract || type.IsGenericType)
+        {
+            return null;
+        }
+
+        var modelAccessibility = AccessibilityKeyword(type.DeclaredAccessibility);
+        if (modelAccessibility is null || !IsPartial(type))
+        {
+            return null;
+        }
+
+        // Union roots carry no wire members; data lives on the case types.
+        foreach (var m in type.GetMembers())
+        {
+            if (!SymbolEqualityComparer.Default.Equals(m.ContainingType, type))
+            {
+                continue;
+            }
+
+            if ((m is IFieldSymbol || m is IPropertySymbol) &&
+                ScribeModel.HasAttribute(m, ScribeModel.FieldName))
+            {
+                return null;
+            }
+        }
+
+        var seen = new System.Collections.Generic.HashSet<int>();
+        var cases = new System.Collections.Generic.List<GenUnionCase>();
+        foreach (var (tag, caseType, _) in unionCases)
+        {
+            if (tag < 0 || !seen.Add(tag))
+            {
+                return null;
+            }
+
+            if (caseType is not INamedTypeSymbol named ||
+                named.TypeKind != TypeKind.Class ||
+                named.IsAbstract ||
+                named.IsStatic ||
+                named.IsGenericType)
+            {
+                return null;
+            }
+
+            if (ScribeModel.FindAttribute(named, ScribeModel.SerializableName) is null)
+            {
+                return null;
+            }
+
+            if (ScribeModel.ReadUnionCases(named).Count > 0)
+            {
+                return null;
+            }
+
+            var assignable = false;
+            for (var b = named.BaseType; b is not null; b = b.BaseType)
+            {
+                if (SymbolEqualityComparer.Default.Equals(b, type))
+                {
+                    assignable = true;
+                    break;
+                }
+            }
+
+            if (!assignable)
+            {
+                return null;
+            }
+
+            cases.Add(new GenUnionCase
+            {
+                Tag = tag,
+                CaseDisplay = named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            });
+        }
+
+        cases.Sort((a, b) => a.Tag.CompareTo(b.Tag));
+        var model = new GenType
+        {
+            Name = type.Name,
+            Keyword = TypeKeyword(type),
+            Accessibility = modelAccessibility,
+            FullDisplay = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            IsUnion = true,
+            UnionCases = cases,
+        };
+
+        if (!FillContainers(type, model))
+        {
+            return null;
+        }
+
+        model.HintName = HintName(type);
+        return model;
+    }
+
     private static GenType? TryCreateModel(INamedTypeSymbol type)
     {
+        var unionCases = ScribeModel.ReadUnionCases(type);
+        if (unionCases.Count > 0)
+        {
+            return TryCreateUnionModel(type, unionCases);
+        }
+
         if (type.IsGenericType || type.IsStatic || type.IsAbstract || type.TypeKind == TypeKind.Interface)
         {
             return null;
@@ -295,10 +435,12 @@ public sealed class ScribeGenerator : IIncrementalGenerator
             var options = ScribeModel.ReadFieldOptions(attr);
             var converterAttr = ScribeModel.FindAttribute(m, ScribeModel.ConverterName);
             string? converterDisplay = null;
+            string? converterName = null;
             if (converterAttr is not null)
             {
                 converterDisplay = ScribeModel.ConverterTypeDisplay(converterAttr);
-                if (converterDisplay is null)
+                converterName = ScribeModel.ConverterNameDisplay(converterAttr);
+                if (converterDisplay is null && converterName is null)
                 {
                     return null;
                 }
@@ -316,6 +458,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
                 Facts = facts,
                 Options = options,
                 ConverterDisplay = converterDisplay,
+                ConverterName = converterName,
                 MemberType = memberType,
                 MemberIsValueType = memberType.IsValueType,
                 IsBitField = options.IsBitField,
@@ -771,7 +914,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
             }
 
             if (o.Format != 0 || o.Prefix != 0 || o.FixedLength != 0 || o.CountFrom is not null ||
-                o.PadAfter != 0 || o.Optional || o.Encoding != 0 || o.When is not null || member.ConverterDisplay is not null)
+                o.PadAfter != 0 || o.Optional || o.Encoding != 0 || o.When is not null || member.ConverterDisplay is not null || member.ConverterName is not null)
             {
                 return false;
             }
@@ -799,7 +942,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
             return o.BitOffset + o.BitWidth <= 64;
         }
 
-        if (member.ConverterDisplay is not null)
+        if (member.ConverterDisplay is not null || member.ConverterName is not null)
         {
             return o.Format == 0 && o.Prefix == 0 && o.FixedLength == 0 && o.CountFrom is null &&
                    o.Encoding == 0;
@@ -1112,7 +1255,7 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         return "global::StreamScribe.Serialization.ScribeTextEncoding." + member.EncodingName;
     }
 
-    private static string Emit(GenType model)
+    private static string Emit(GenType model, bool hidesGeneratedMethods)
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("// <auto-generated/>");
@@ -1136,17 +1279,34 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         sb.AppendLine(indent + "{");
         sb.AppendLine(inner + "/// <summary>Writes this value to the stream (source-generated fast path).</summary>");
         sb.AppendLine(inner + "/// <param name=\"s\">The stream to write to.</param>");
-        sb.AppendLine(inner + "internal void ScribeWriteTo(" + IWC + " s)");
+        var hidingModifier = hidesGeneratedMethods ? "new " : string.Empty;
+        sb.AppendLine(inner + "internal " + hidingModifier + "void ScribeWriteTo(" + IWC + " s)");
         sb.AppendLine(inner + "{");
-        EmitWriteBody(model, sb, inner + "    ");
+        if (model.IsUnion)
+        {
+            EmitWriteUnionBody(model, sb, inner + "    ");
+        }
+        else
+        {
+            EmitWriteBody(model, sb, inner + "    ");
+        }
+
         sb.AppendLine(inner + "}");
         sb.AppendLine(inner + "/// <summary>Reads a value from the stream (source-generated fast path).</summary>");
         sb.AppendLine(inner + "/// <param name=\"s\">The stream to read from.</param>");
         sb.AppendLine(inner + "/// <param name=\"options\">Safety limits, or <c>null</c> for the defaults.</param>");
         sb.AppendLine(inner + "/// <returns>The decoded value.</returns>");
-        sb.AppendLine(inner + "internal static " + model.Name + " ScribeReadFrom(" + IRC + " s, " + SO + "? options = null)");
+        sb.AppendLine(inner + "internal " + hidingModifier + "static " + model.Name + " ScribeReadFrom(" + IRC + " s, " + SO + "? options = null)");
         sb.AppendLine(inner + "{");
-        EmitReadBody(model, sb, inner + "    ");
+        if (model.IsUnion)
+        {
+            EmitReadUnionBody(model, sb, inner + "    ");
+        }
+        else
+        {
+            EmitReadBody(model, sb, inner + "    ");
+        }
+
         sb.AppendLine(inner + "}");
         sb.AppendLine(indent + "}");
 
@@ -1167,6 +1327,44 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         }
 
         return sb.ToString();
+    }
+
+    // The discriminator uses the shared ScribeWire primitives (existing generated
+    // code never calls stream extensions directly: the .g.cs file has no usings).
+    private const string UnionEndian = "global::StreamScribe.Stream.Generic.Endian.Little";
+    private const string VarUInt32Format = "global::StreamScribe.Serialization.ScribeFormat.VarUInt32";
+
+    private static void EmitWriteUnionBody(GenType model, System.Text.StringBuilder sb, string indent)
+    {
+        sb.AppendLine(indent + "switch (this)");
+        sb.AppendLine(indent + "{");
+        foreach (var c in model.UnionCases)
+        {
+            sb.AppendLine(indent + "    case " + c.CaseDisplay + " c" + c.Tag + ":");
+            sb.AppendLine(indent + "        " + SW + ".WriteUInt32(s, " + c.Tag + "u, " + UnionEndian + ", " + VarUInt32Format + ", \"" + model.Name + "\");");
+            sb.AppendLine(indent + "        " + SS + ".Serialize(c" + c.Tag + ", s);");
+            sb.AppendLine(indent + "        break;");
+        }
+
+        sb.AppendLine(indent + "    default:");
+        sb.AppendLine(indent + "        throw new " + SX + "(\"Cannot serialize '\" + this.GetType().FullName + \"' as union '" + model.FullDisplay + "': no [ScribeUnionCase] matches this runtime type.\");");
+        sb.AppendLine(indent + "}");
+    }
+
+    private static void EmitReadUnionBody(GenType model, System.Text.StringBuilder sb, string indent)
+    {
+        sb.AppendLine(indent + "var tag = " + SW + ".ReadUInt32(s, " + UnionEndian + ", " + VarUInt32Format + ");");
+        sb.AppendLine(indent + "switch (tag)");
+        sb.AppendLine(indent + "{");
+        foreach (var c in model.UnionCases)
+        {
+            sb.AppendLine(indent + "    case " + c.Tag + "u:");
+            sb.AppendLine(indent + "        return " + SS + ".Deserialize<" + c.CaseDisplay + ">(s, options);");
+        }
+
+        sb.AppendLine(indent + "    default:");
+        sb.AppendLine(indent + "        throw new " + SX + "(\"Unknown union tag '\" + tag + \"' for '" + model.FullDisplay + "'. The peer speaks a newer protocol version.\");");
+        sb.AppendLine(indent + "}");
     }
 
     private static void EmitWriteBody(GenType model, System.Text.StringBuilder sb, string indent)
@@ -1218,6 +1416,10 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         if (member.ConverterDisplay is not null)
         {
             sb.AppendLine(indent + SW + ".WriteConverted(s, " + v + ", " + EndianExpr(member) + ", typeof(" + member.ConverterDisplay + "), typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\");");
+        }
+        else if (member.ConverterName is not null)
+        {
+            sb.AppendLine(indent + SW + ".WriteConvertedNamed(s, " + v + ", " + EndianExpr(member) + ", \"" + EscapeLiteral(member.ConverterName) + "\", typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\");");
         }
         else
         {
@@ -1499,6 +1701,10 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         if (member.ConverterDisplay is not null)
         {
             sb.AppendLine(indent + target + " = (" + member.Facts.SelfDisplay + ")" + SW + ".ReadConverted(s, " + EndianExpr(member) + ", typeof(" + member.ConverterDisplay + "), typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\")!;");
+        }
+        else if (member.ConverterName is not null)
+        {
+            sb.AppendLine(indent + target + " = (" + member.Facts.SelfDisplay + ")" + SW + ".ReadConvertedNamed(s, " + EndianExpr(member) + ", \"" + EscapeLiteral(member.ConverterName) + "\", typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\")!;");
         }
         else
         {

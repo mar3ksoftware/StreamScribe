@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.3.0
+
+### Protocol toolkit
+- `ScribeProtocol.Fingerprint<T>()` / `EnsureCompatible<T>(remote)`: layout-hash
+  connection handshake. Version skew throws the new `ScribeHandshakeException`
+  (separate hierarchy — handshake failure means "different protocol", not "bad bytes").
+- `ScribeBrotliConverter`: built-in `byte[]` compression (Brotli + `VarUInt32`
+  length prefix), capped at `ScribeSerializerOptions.Default.MaxArrayLength`
+  for both the compressed and decompressed sizes.
+- `ScribeSchema.ToJsonSchema<T>()` / `ToTypeScript<T>()`: JSON Schema (draft
+  2020-12) and TypeScript interfaces from a model plan — names, JSON types,
+  required vs optional, nested `$defs` — for cross-language consumers.
+- `ScribeFraming`: length-prefixed async message framing over `Stream`
+  (`WriteMessageAsync` / `ReadMessageAsync` / `ReadMessagesAsync`), with frame
+  lengths capped at `MaxArrayLength` on read.
+- Unions: `[ScribeUnionCase(tag, typeof(Case))]` on an abstract `[ScribeSerializable]`
+  root; `VarUInt32` tag + case payload, enforced identically in plan, reflection,
+  generator (`SS1015`/`SS1016`) and layout hash. Unknown tags read as version-skew errors.
+- Wire baselines: `ScribeDebug.DumpBaseline()` / `VerifyBaseline()` capture member
+  orders and union case sets in a checked-in `ScribeBaseline.txt`, enforced in tests
+  and at compile time by the new `SS1014` analyzer rule (removals, renumbers and
+  new required members fail; added-optional members and new types pass).
+- `ScribeDebug.Inspect<T>()`: annotated hex-dump of real payloads (byte offsets,
+  member paths, decoded values, absent/truncated markers) for protocol debugging.
+- Platform guides: `docs/UNITY.md` (IL2CPP trimming, `link.xml`, analyzer fallback)
+  and `docs/GRPC.md` (custom marshallers, fingerprint metadata, streaming).
+- Inline converters: `ScribeConverters.Register<T>(name, write, read)` lambdas
+  referenced by `[ScribeConverter("name")]` (resolved at use time; classes stay
+  for AOT/trim, the analyzer checks shapes only — see the README trade-off note).
+
 ## 2.2.0 (unreleased)
 
 ### Wire-format hardening

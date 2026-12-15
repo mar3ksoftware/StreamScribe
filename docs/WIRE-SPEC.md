@@ -98,21 +98,32 @@ must be non-null on write.
 ## 8. Conditional members (`When`)
 
 `[ScribeField(k, When = "Flag")]` is present iff the earlier `bool` member
-`Flag` decoded to `true`. Absent members occupy zero bytes; on read they keep
-their default value (`null` for nested reference types). Rules: the flag has a
+`Flag` decoded to `true`. Absent members occupy zero bytes; on read they are
+reset to the CLR default. Rules: the flag has a
 strictly lower `Order`, is `bool` and unconditional; the dependent member is a
 whole, non-optional member and cannot serve as a `CountFrom` source; its own
 `CountFrom` source, if any, is unconditional. Conditions chain (a flag may
 itself be conditional).
 
-## 9. Versioning (`Optional`)
+## 9. Polymorphic unions
+
+A union root is an `abstract` `[ScribeSerializable]` class carrying
+`[ScribeUnionCase(tag, typeof(Case))]` attributes and no `[ScribeField]`
+members of its own. On the wire: a `VarUInt32` discriminator tag first,
+followed by the case payload encoded per this specification. Tags are unique
+per union, cases are concrete types deriving from the root, and nesting a
+union inside a union is rejected. An unknown tag on read throws (the peer
+speaks a newer protocol version); serializing an unlisted runtime type
+throws. Always serialize and deserialize through the root type.
+
+## 10. Versioning (`Optional`)
 
 Trailing `Optional` members may be missing at the end of the stream and keep
 their defaults — new readers parse old data. Old readers stop after the last
 member they know and ignore trailing bytes. Once one member is optional, all
 later members must be optional. Bit fields cannot be optional.
 
-## 10. Converters and checksums
+## 11. Converters and checksums
 
 A member with `[ScribeConverter]` owns its bytes completely; the converter
 sees the member endianness but no framing. The built-in
@@ -120,27 +131,32 @@ sees the member endianness but no framing. The built-in
 stream bytes preceding the field; on read a mismatch throws. Place it after
 the data it protects.
 
-## 11. Limits and errors
+Class converters (`[ScribeConverter(typeof(...))]`) and named inline
+converters (`[ScribeConverter("name")]`, lambdas from `ScribeConverters.Register`)
+are indistinguishable on the wire: the layout hash records the converter type
+name or `named:<name>`, so swapping either changes the hash.
+
+## 12. Limits and errors
 
 Deserialization is bounded by `ScribeSerializerOptions` (`MaxArrayLength`
 default 1,000,000 items/bytes per prefixed read; `MaxDepth` default 64).
 Violations, invalid models and checksum/count mismatches throw
 `ScribeSerializationException`; truncated input throws `EndOfStreamException`.
 
-## 12. Layout hashing
+## 13. Layout hashing
 
 `ScribeDebug.LayoutHash<T>()` returns a stable FNV-1a 64-bit hash (16 lowercase
 hex characters) over everything in this document: orders, kinds, types,
 endianness, formats, framing, fixed sizes, bit packing, count/condition
-sources, optionality, padding, encodings and converters. Member *names* are
+sources, optionality, padding, encodings, converters and union tags. Member *names* are
 excluded (renames are compatible) except as `CountFrom`/`When` targets.
 Record hashes in tests; a change means the wire format changed and the
 protocol version must move. Nested types are covered by name only — hash them
 separately.
 
-## 13. Non-goals (future work)
+## 14. Non-goals (future work)
 
-Discriminated unions / polymorphism, conditional shapes beyond a single bool
-flag, and cross-language decoders are intentionally out of scope for v2.
+Conditional shapes beyond a single `bool` flag and cross-language decoders
+are intentionally out of scope for v2. (Discriminated unions shipped in 2.3.)
 The golden vectors and this document are the stability contract such features
 must preserve when they land.

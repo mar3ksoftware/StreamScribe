@@ -781,6 +781,50 @@ public static class ScribeWire
     }
 
     /// <summary>
+    /// Writes a member through a named inline converter from the
+    /// <see cref="ScribeConverters"/> registry.
+    /// </summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="value">The member value.</param>
+    /// <param name="endian">The member's resolved endianness.</param>
+    /// <param name="converterName">The name passed to <see cref="ScribeConverters.Register{T}"/>.</param>
+    /// <param name="memberType">The exact member type; must match the registered <c>T</c>.</param>
+    /// <param name="label">The member being written, used in error messages.</param>
+    /// <exception cref="ScribeSerializationException">The name is unknown or its member type mismatches.</exception>
+    public static void WriteConvertedNamed(
+        IWriteContext stream,
+        object? value,
+        Endian endian,
+        string converterName,
+        Type memberType,
+        string label)
+    {
+        ScribeConverters.Resolve(converterName, memberType, label).Write(stream, value, new ScribeFieldAttribute(), endian);
+    }
+
+    /// <summary>
+    /// Reads a member through a named inline converter from the
+    /// <see cref="ScribeConverters"/> registry.
+    /// </summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="endian">The member's resolved endianness.</param>
+    /// <param name="converterName">The name passed to <see cref="ScribeConverters.Register{T}"/>.</param>
+    /// <param name="memberType">The exact member type; must match the registered <c>T</c>.</param>
+    /// <param name="label">The member being read, used in error messages.</param>
+    /// <returns>The decoded member value.</returns>
+    /// <exception cref="ScribeSerializationException">The name is unknown or its member type mismatches.</exception>
+    /// <exception cref="EndOfStreamException">The stream ends before the value is complete.</exception>
+    public static object? ReadConvertedNamed(
+        IReadContext stream,
+        Endian endian,
+        string converterName,
+        Type memberType,
+        string label)
+    {
+        return ScribeConverters.Resolve(converterName, memberType, label).Read(stream, new ScribeFieldAttribute(), endian);
+    }
+
+    /// <summary>
     /// Packs one bit field value for OR-ing into its storage unit at the caller's offset.
     /// </summary>
     /// <param name="value">The member value (integral, <c>bool</c> or enum).</param>
