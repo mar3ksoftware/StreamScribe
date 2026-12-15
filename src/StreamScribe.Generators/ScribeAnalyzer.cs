@@ -120,6 +120,30 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor InvalidUnionCase = new DiagnosticDescriptor(
+        "SS1015",
+        "Invalid union case",
+        "{0}",
+        "StreamScribe.Serialization",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor UnionRootMembers = new DiagnosticDescriptor(
+        "SS1016",
+        "Union root declares members",
+        "Union root '{0}' must not declare [ScribeField] members; put the data on the case types",
+        "StreamScribe.Serialization",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor BaselineDrift = new DiagnosticDescriptor(
+        "SS1014",
+        "Wire baseline drift",
+        "{0}",
+        "StreamScribe.Serialization",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <summary>
     /// Gets the supported diagnostics.
     /// </summary>
@@ -136,7 +160,10 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         MakePartial,
         BaseMembersFallback,
         InvalidMember,
-        BadCondition);
+        BadCondition,
+        InvalidUnionCase,
+        UnionRootMembers,
+        BaselineDrift);
 
     /// <summary>
     /// Registers the symbol actions.
@@ -180,6 +207,7 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         internal AttributeData Attr = null!;
         internal FieldOptions Options = new FieldOptions();
         internal string? ConverterDisplay;
+        internal string? ConverterName;
         internal ITypeSymbol MemberType = null!;
         internal TypeFacts Facts = new TypeFacts();
         internal bool DeclaredHere;
@@ -199,6 +227,14 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         {
             Report(context, UnsupportedModel, classLocation,
                 $"Type '{type.ToDisplayString()}' is not a class or struct and cannot be serialized.");
+            return;
+        }
+
+        var unionCases = ScribeModel.ReadUnionCases(type);
+        if (unionCases.Count > 0)
+        {
+            CheckUnionRoot(context, type, unionCases);
+            CheckBaseline(context, type, new List<Entry>(), unionCases);
             return;
         }
 
@@ -257,6 +293,7 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
 
         CheckNestedAttributes(context, type, entries);
         CheckGenerationFallback(context, type, entries);
+        CheckBaseline(context, type, entries, new List<(int Tag, ITypeSymbol CaseType, AttributeData Attr)>());
 
         _ = hasErrors;
     }
@@ -299,7 +336,8 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
                     Symbol = m,
                     Attr = attr,
                     Options = ScribeModel.ReadFieldOptions(attr),
-                    ConverterDisplay = converterAttr is null ? null : (ScribeModel.ConverterTypeDisplay(converterAttr) ?? string.Empty),
+                    ConverterDisplay = converterAttr is null ? null : ScribeModel.ConverterTypeDisplay(converterAttr),
+                    ConverterName = converterAttr is null ? null : ScribeModel.ConverterNameDisplay(converterAttr),
                     MemberType = memberType,
                     Facts = ScribeModel.Classify(memberType),
                     DeclaredHere = SymbolEqualityComparer.Default.Equals(level, type),
@@ -514,6 +552,112 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static void CheckUnionRoot(
+        SymbolAnalysisContext context,
+        INamedTypeSymbol type,
+        System.Collections.Generic.List<(int Tag, ITypeSymbol CaseType, AttributeData Attr)> unionCases)
+    {
+        var label = type.ToDisplayString();
+        var classLocation = AttrLocation(
+            ScribeModel.FindAttribute(type, ScribeModel.SerializableName)!, type);
+
+        if (type.TypeKind != TypeKind.Class || type.IsStatic)
+        {
+            Report(context, InvalidUnionCase, classLocation,
+                $"Union root '{label}' must be a class. Unions are nominal hierarchies, not structs or interfaces");
+            return;
+        }
+
+        if (!type.IsAbstract)
+        {
+            Report(context, InvalidUnionCase, classLocation,
+                $"Union root '{label}' must be abstract. Concrete data lives on the case types");
+        }
+
+        if (type.IsGenericType)
+        {
+            Report(context, InvalidUnionCase, classLocation,
+                $"Union root '{label}' must not be generic");
+        }
+
+        foreach (var m in type.GetMembers())
+        {
+            if (!SymbolEqualityComparer.Default.Equals(m.ContainingType, type))
+            {
+                continue;
+            }
+
+            if ((m is IFieldSymbol || m is IPropertySymbol) &&
+                ScribeModel.HasAttribute(m, ScribeModel.FieldName))
+            {
+                Report(context, UnionRootMembers, AttrLocation(
+                    ScribeModel.FindAttribute(m, ScribeModel.FieldName)!, m), label);
+            }
+        }
+
+        var seen = new System.Collections.Generic.HashSet<int>();
+        foreach (var (tag, caseType, attr) in unionCases)
+        {
+            var location = AttrLocation(attr, type);
+            if (tag < 0)
+            {
+                Report(context, InvalidUnionCase, location,
+                    $"Union root '{label}' has a negative union tag {tag}. Tags must be >= 0");
+                continue;
+            }
+
+            if (!seen.Add(tag))
+            {
+                Report(context, InvalidUnionCase, location,
+                    $"Union root '{label}' has duplicate union tag {tag}. Tags must be unique within one union");
+            }
+
+            if (caseType is IErrorTypeSymbol)
+            {
+                continue;
+            }
+
+            if (caseType is not INamedTypeSymbol named ||
+                named.TypeKind != TypeKind.Class ||
+                named.IsAbstract ||
+                named.IsStatic ||
+                named.IsGenericType)
+            {
+                Report(context, InvalidUnionCase, location,
+                    $"Union case '{caseType.ToDisplayString()}' must be a concrete, non-generic class");
+                continue;
+            }
+
+            if (ScribeModel.FindAttribute(named, ScribeModel.SerializableName) is null)
+            {
+                Report(context, InvalidUnionCase, location,
+                    $"Union case '{caseType.ToDisplayString()}' is not marked with [ScribeSerializable]");
+            }
+
+            if (ScribeModel.ReadUnionCases(named).Count > 0)
+            {
+                Report(context, InvalidUnionCase, location,
+                    $"Union case '{caseType.ToDisplayString()}' is itself a union. Nested unions are not supported");
+            }
+
+            var assignable = false;
+            for (var b = named.BaseType; b is not null; b = b.BaseType)
+            {
+                if (SymbolEqualityComparer.Default.Equals(b, type))
+                {
+                    assignable = true;
+                    break;
+                }
+            }
+
+            if (!assignable)
+            {
+                Report(context, InvalidUnionCase, location,
+                    $"Union case '{caseType.ToDisplayString()}' must derive from union root '{label}'");
+            }
+        }
+    }
+
     private static void CheckConditionalMembers(
         SymbolAnalysisContext context,
         INamedTypeSymbol type,
@@ -666,7 +810,7 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         var location = AttrLocation(entry.Attr, entry.Symbol);
         var o = entry.Options;
 
-        if (entry.ConverterDisplay is not null)
+        if (entry.ConverterDisplay is not null || entry.ConverterName is not null)
         {
             if (o.Format != 0 || o.Prefix != 0 || o.FixedLength != 0 || o.CountFrom is not null || o.Encoding != 0)
             {
@@ -674,7 +818,19 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
                     $"Member '{label}' uses a custom converter, which owns the member's bytes. Format/LengthPrefix/FixedLength/CountFrom/TextEncoding are not valid here.");
             }
 
-            if (entry.ConverterDisplay.Length == 0)
+            // The analyzer cannot validate registry names: they are runtime data
+            // (see ScribeConverters.Register), so only the shape is checked here.
+            // Unknown or mismatched names throw ScribeSerializationException when
+            // the member serializes, from both backends.
+            if (entry.ConverterName is not null)
+            {
+                if (entry.ConverterName.Length == 0)
+                {
+                    Report(context, UnsupportedModel, location,
+                        $"Member '{label}' names an empty inline converter name.");
+                }
+            }
+            else if (entry.ConverterDisplay is not null && entry.ConverterDisplay.Length == 0)
             {
                 Report(context, UnsupportedModel, location,
                     $"Member '{label}' names an invalid converter type.");
@@ -1000,6 +1156,266 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
         }
 
         return found;
+    }
+
+    private sealed class BaselineTypeEntry
+    {
+        internal readonly Dictionary<string, int> Members = new(System.StringComparer.Ordinal);
+        internal readonly List<(int Tag, string CaseName)> Cases = new();
+    }
+
+    private static void CheckBaseline(
+        SymbolAnalysisContext context,
+        INamedTypeSymbol type,
+        List<Entry> entries,
+        List<(int Tag, ITypeSymbol CaseType, AttributeData Attr)> unionCases)
+    {
+        // The runtime ScribeDebug.VerifyBaseline is the authority and reports
+        // precise errors; the analyzer only flags drift early. Any problem
+        // reading the baseline disables just this check — analyzers must
+        // never break the build.
+        var baseline = TryReadBaseline(context);
+        if (baseline is null)
+        {
+            return;
+        }
+
+        var fullName = FullTypeName(type);
+        if (fullName is null || !baseline.TryGetValue(fullName, out var baseEntry))
+        {
+            // Generic types have no stable baseline name; types missing from
+            // the baseline are new protocol entry points, which are allowed.
+            return;
+        }
+
+        var classAttr = ScribeModel.FindAttribute(type, ScribeModel.SerializableName);
+        var location = classAttr is null
+            ? (type.Locations.Length > 0 ? type.Locations[0] : Location.None)
+            : AttrLocation(classAttr, type);
+
+        var current = new Dictionary<string, (int Order, bool Optional)>(System.StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            current[entry.Symbol.Name] = (entry.Options.Order, entry.Options.Optional);
+        }
+
+        foreach (var baselineMember in baseEntry.Members)
+        {
+            var name = baselineMember.Key;
+            var baseOrder = baselineMember.Value;
+            if (!current.TryGetValue(name, out var member))
+            {
+                Report(context, BaselineDrift, location,
+                    $"Member '{fullName}.{name}' was removed (baseline order {baseOrder}). Removing members breaks the wire format.");
+            }
+            else if (member.Order != baseOrder)
+            {
+                Report(context, BaselineDrift, location,
+                    $"Member '{fullName}.{name}' moved from order {baseOrder} to {member.Order}. Renumbering breaks the wire format.");
+            }
+        }
+
+        foreach (var entry in entries)
+        {
+            if (!baseEntry.Members.ContainsKey(entry.Symbol.Name) && !entry.Options.Optional)
+            {
+                Report(context, BaselineDrift, location,
+                    $"Member '{fullName}.{entry.Symbol.Name}' (order {entry.Options.Order}) is new and required. Only optional members may be added without breaking the wire format.");
+            }
+        }
+
+        if (unionCases.Count > 0 || baseEntry.Cases.Count > 0)
+        {
+            var currentCases = new Dictionary<int, string>();
+            foreach (var (tag, caseType, _) in unionCases)
+            {
+                var caseName = caseType is INamedTypeSymbol named ? FullTypeName(named) : null;
+                if (caseName is null)
+                {
+                    // Unresolvable or generic case: other rules already fired.
+                    return;
+                }
+
+                currentCases[tag] = caseName;
+            }
+
+            if (!BaselineCasesEqual(baseEntry.Cases, currentCases))
+            {
+                Report(context, BaselineDrift, location,
+                    $"Union '{fullName}' changed case set (baseline [{FormatBaselineCases(baseEntry.Cases)}], now [{FormatBaselineCases(currentCases)}]). Case changes break the wire format.");
+            }
+        }
+    }
+
+    private static Dictionary<string, BaselineTypeEntry>? TryReadBaseline(SymbolAnalysisContext context)
+    {
+        try
+        {
+            foreach (var file in context.Options.AdditionalFiles)
+            {
+                string? text;
+                try
+                {
+                    if (!string.Equals(System.IO.Path.GetFileName(file.Path), "ScribeBaseline.txt", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    text = file.GetText(context.CancellationToken)?.ToString();
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (text is null || text.Length == 0)
+                {
+                    continue;
+                }
+
+                // A malformed baseline disables the check; the runtime
+                // VerifyBaseline reports the precise error instead.
+                return ParseBaselineText(text);
+            }
+        }
+        catch
+        {
+            // Fall through to "no baseline".
+        }
+
+        return null;
+    }
+
+    private static Dictionary<string, BaselineTypeEntry>? ParseBaselineText(string text)
+    {
+        var result = new Dictionary<string, BaselineTypeEntry>(System.StringComparer.Ordinal);
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length == 0 || line.StartsWith("#", System.StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var colon = line.LastIndexOf(':');
+            if (colon < 0)
+            {
+                return null;
+            }
+
+            var left = line.Substring(0, colon).Trim();
+            var right = line.Substring(colon + 1).Trim();
+            var hash = left.IndexOf('#');
+            if (hash >= 0)
+            {
+                if (!int.TryParse(left.Substring(hash + 1), out var tag) || right.Length == 0)
+                {
+                    return null;
+                }
+
+                var unionName = left.Substring(0, hash);
+                if (!result.TryGetValue(unionName, out var unionEntry))
+                {
+                    unionEntry = new BaselineTypeEntry();
+                    result[unionName] = unionEntry;
+                }
+
+                unionEntry.Cases.Add((tag, right));
+            }
+            else
+            {
+                var dot = left.LastIndexOf('.');
+                if (dot < 0 || !int.TryParse(right, out var order))
+                {
+                    return null;
+                }
+
+                var memberName = left.Substring(dot + 1);
+                var memberType = left.Substring(0, dot);
+                if (!result.TryGetValue(memberType, out var memberEntry))
+                {
+                    memberEntry = new BaselineTypeEntry();
+                    result[memberType] = memberEntry;
+                }
+
+                memberEntry.Members[memberName] = order;
+            }
+        }
+
+        return result;
+    }
+
+    private static bool BaselineCasesEqual(
+        List<(int Tag, string CaseName)> baseline,
+        Dictionary<int, string> current)
+    {
+        if (baseline.Count != current.Count)
+        {
+            return false;
+        }
+
+        foreach (var (tag, name) in baseline)
+        {
+            if (!current.TryGetValue(tag, out var other) || other != name)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string FormatBaselineCases(System.Collections.Generic.IEnumerable<(int Tag, string CaseName)> cases)
+    {
+        var parts = new List<string>();
+        foreach (var (tag, name) in cases)
+        {
+            parts.Add(tag + ":" + name);
+        }
+
+        parts.Sort(System.StringComparer.Ordinal);
+        return string.Join(", ", parts);
+    }
+
+    private static string FormatBaselineCases(Dictionary<int, string> cases)
+    {
+        var parts = new List<string>();
+        foreach (var entry in cases)
+        {
+            parts.Add(entry.Key + ":" + entry.Value);
+        }
+
+        parts.Sort(System.StringComparer.Ordinal);
+        return string.Join(", ", parts);
+    }
+
+    private static string? FullTypeName(INamedTypeSymbol type)
+    {
+        // Mirrors Type.FullName for non-generic types: namespace plus
+        // '+'-separated nesting chain. Generic types have no stable
+        // baseline spelling, so the check skips them.
+        if (type.IsGenericType)
+        {
+            return null;
+        }
+
+        var chain = new Stack<string>();
+        for (var current = type; current is not null; current = current.ContainingType)
+        {
+            if (current.IsGenericType)
+            {
+                return null;
+            }
+
+            var name = current.Name;
+            var tick = name.IndexOf('`');
+            chain.Push(tick >= 0 ? name.Substring(0, tick) : name);
+        }
+
+        var ns = type.ContainingNamespace;
+        var prefix = ns is null || ns.IsGlobalNamespace ? "" : ns.ToDisplayString() + ".";
+        return prefix + string.Join("+", chain);
     }
 
     private static Location AttrLocation(AttributeData attr, ISymbol fallback)

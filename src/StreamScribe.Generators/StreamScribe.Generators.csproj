@@ -11,7 +11,7 @@
     <!-- Public API is the generator/analyzer themselves; XML gaps stay warnings, not errors. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsPackable>false</IsPackable>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <Description>Roslyn source generator and analyzer for StreamScribe attribute-driven serialization.</Description>
   </PropertyGroup>
 
@@ -20,6 +20,9 @@
     <!-- Code-fix layer (CodeFixProvider, CodeAction, Document): host IDEs ship these
          assemblies, so PrivateAssets="all" like the compiler packages above. -->
     <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.Common" Version="4.8.0" PrivateAssets="all" />
+    <!-- MEF lifetime for the code fix ([Shared]): version 7.0.0 matches what
+         Microsoft.CodeAnalysis.Workspaces.Common 4.8.0 itself depends on. -->
+    <PackageReference Include="System.Composition.AttributedModel" Version="7.0.0" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

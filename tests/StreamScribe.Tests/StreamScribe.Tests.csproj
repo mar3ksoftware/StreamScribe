@@ -6,11 +6,11 @@
     <Nullable>enable</Nullable>
 
     <!-- Legacy reversed-string tests intentionally use [Obsolete] APIs.
-         SS1001-SS1012 are silenced here on purpose: the generator must still
+         SS1001-SS1016 are silenced here on purpose: the generator must still
          run for the ScribeGeneratedTests parity models, but ScribeSerializerTests
          deliberately declares invalid models to assert runtime exceptions,
          which the analyzer would otherwise flag as compile-time errors. -->
-    <NoWarn>$(NoWarn);CS0618;SS1001;SS1002;SS1003;SS1004;SS1005;SS1006;SS1007;SS1008;SS1009;SS1010;SS1011;SS1012;SS1013</NoWarn>
+    <NoWarn>$(NoWarn);CS0618;SS1001;SS1002;SS1003;SS1004;SS1005;SS1006;SS1007;SS1008;SS1009;SS1010;SS1011;SS1012;SS1013;SS1014;SS1015;SS1016</NoWarn>
 
     <IsPackable>false</IsPackable>
     <NuGetAudit>true</NuGetAudit>

@@ -5,6 +5,14 @@ using System.Runtime.CompilerServices;
 
 namespace StreamScribe.Serialization;
 
+// One case of a polymorphic union: discriminator tag plus the case's own plan.
+internal sealed class ScribeUnionCasePlan
+{
+    internal int Tag;
+    internal Type CaseType = typeof(object);
+    internal ScribeTypePlan CasePlan = null!;
+}
+
 // How a member is encoded on the wire.
 internal enum ScribeMemberKind
 {
@@ -51,6 +59,7 @@ internal sealed class ScribeMemberPlan
     internal ScribeTextEncoding TextEncoding = ScribeTextEncoding.Utf8;
     internal ScribeFieldAttribute? Attr;
     internal IScribeConverter? Converter;
+    internal string? ConverterName;
 
     internal object? GetValue(object container)
     {
@@ -85,6 +94,8 @@ internal sealed class ScribeTypePlan
     internal Type Type = typeof(object);
     internal ScribeMemberPlan[] Members = Array.Empty<ScribeMemberPlan>();
     internal Dictionary<int, ScribeBitGroupPlan> BitGroups = new();
+    internal bool IsUnion;
+    internal ScribeUnionCasePlan[] UnionCases = Array.Empty<ScribeUnionCasePlan>();
 
     private static readonly HashSet<Type> PrimitiveCodecs = new()
     {
@@ -110,7 +121,8 @@ internal sealed class ScribeTypePlan
                 $"Type '{type.FullName}' is a nullable value type, which is not supported. Use the underlying type instead.");
         }
 
-        if (type.IsInterface || type.IsAbstract)
+        var unionCases = ReadUnionCaseAttributes(type);
+        if (unionCases.Count == 0 && (type.IsInterface || type.IsAbstract))
         {
             throw new ScribeSerializationException(
                 $"Type '{type.FullName}' must be a concrete class or struct.");
@@ -200,10 +212,15 @@ internal sealed class ScribeTypePlan
                 }
             }
 
-            if (members.Count == 0)
+            if (members.Count == 0 && unionCases.Count == 0)
             {
                 throw new ScribeSerializationException(
                     $"Type '{type.FullName}' has no members marked with [ScribeField].");
+            }
+
+            if (unionCases.Count > 0)
+            {
+                return BuildUnionPlan(type, unionCases, members, stack);
             }
 
             foreach (var member in members)
@@ -257,6 +274,80 @@ internal sealed class ScribeTypePlan
         {
             stack.Remove(type);
         }
+    }
+
+    private static List<(int Tag, Type CaseType)> ReadUnionCaseAttributes(Type type)
+    {
+        var result = new List<(int Tag, Type CaseType)>();
+        foreach (var attr in type.GetCustomAttributes<ScribeUnionCaseAttribute>(inherit: false))
+        {
+            result.Add((attr.Tag, attr.CaseType));
+        }
+
+        return result;
+    }
+
+    private static ScribeTypePlan BuildUnionPlan(
+        Type type,
+        List<(int Tag, Type CaseType)> unionCases,
+        List<ScribeMemberPlan> members,
+        HashSet<Type> stack)
+    {
+        if (type.IsInterface || !type.IsClass || !type.IsAbstract || type.IsSealed)
+        {
+            throw new ScribeSerializationException(
+                $"Union root '{type.FullName}' must be an abstract class. Mark it abstract (not static) and put the data on the case types.");
+        }
+
+        if (members.Count > 0)
+        {
+            throw new ScribeSerializationException(
+                $"Union root '{type.FullName}' must not declare [ScribeField] members. Put the data on the case types.");
+        }
+
+        var seen = new HashSet<int>();
+        foreach (var (tag, _) in unionCases)
+        {
+            if (!seen.Add(tag))
+            {
+                throw new ScribeSerializationException(
+                    $"Union root '{type.FullName}' has duplicate union tag {tag}. Tags must be unique within one union.");
+            }
+        }
+
+        var built = new List<ScribeUnionCasePlan>();
+        foreach (var (tag, caseType) in unionCases)
+        {
+            if (caseType is null)
+            {
+                throw new ScribeSerializationException(
+                    $"Union root '{type.FullName}' has a case with no type. Pass a concrete case type to [ScribeUnionCase].");
+            }
+
+            if (caseType.IsAbstract || caseType.IsInterface)
+            {
+                throw new ScribeSerializationException(
+                    $"Union case '{caseType.FullName}' must be concrete, not abstract or an interface.");
+            }
+
+            if (!type.IsAssignableFrom(caseType))
+            {
+                throw new ScribeSerializationException(
+                    $"Union case '{caseType.FullName}' must derive from union root '{type.FullName}'.");
+            }
+
+            var casePlan = Build(caseType, stack);
+            if (casePlan.IsUnion)
+            {
+                throw new ScribeSerializationException(
+                    $"Union case '{caseType.FullName}' is itself a union. Nested unions are not supported; flatten the hierarchy.");
+            }
+
+            built.Add(new ScribeUnionCasePlan { Tag = tag, CaseType = caseType, CasePlan = casePlan });
+        }
+
+        built.Sort((a, b) => a.Tag.CompareTo(b.Tag));
+        return new ScribeTypePlan { Type = type, IsUnion = true, UnionCases = built.ToArray() };
     }
 
     private static void RejectIgnored(MemberInfo member, Type root)
@@ -494,6 +585,16 @@ internal sealed class ScribeTypePlan
         {
             throw new ScribeSerializationException(
                 $"Member '{label}' uses a custom converter, which owns text encoding. TextEncoding is not valid here.");
+        }
+
+        // Named inline converters live in the ScribeConverters registry and are
+        // resolved at serialization time, so the plan stores only the name.
+        if (converterAttr.ConverterName is string inlineName)
+        {
+            plan.Kind = ScribeMemberKind.Primitive;
+            plan.CodecType = memberType;
+            plan.ConverterName = inlineName;
+            return;
         }
 
         var converterType = converterAttr.ConverterType;

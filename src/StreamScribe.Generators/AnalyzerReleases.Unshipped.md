@@ -18,3 +18,6 @@ SS1010 | StreamScribe.Serialization | Info | MakePartial
 SS1011 | StreamScribe.Serialization | Info | BaseMembersFallback
 SS1012 | StreamScribe.Serialization | Error | InvalidMember
 SS1013 | StreamScribe.Serialization | Error | BadCondition
+SS1014 | StreamScribe.Serialization | Error | BaselineDrift
+SS1015 | StreamScribe.Serialization | Error | InvalidUnionCase
+SS1016 | StreamScribe.Serialization | Error | UnionRootMembers

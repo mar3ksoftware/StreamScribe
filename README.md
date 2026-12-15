@@ -24,12 +24,15 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
   - [Protocol versioning with Optional](#protocol-versioning-with-optional)
   - [String encodings](#string-encodings)
   - [Custom converters](#custom-converters)
+  - [Inline converters with lambdas](#inline-converters-with-lambdas)
   - [Checksums with ScribeCrc32Converter](#checksums-with-scribecrc32converter)
   - [Serializing and deserializing](#serializing-and-deserializing)
   - [Safety limits](#safety-limits)
   - [Source generator and analyzer](#source-generator-and-analyzer)
   - [Diagnostics reference](#diagnostics-reference)
   - [Inspecting the wire format](#inspecting-the-wire-format)
+  - [Platform notes (Unity, gRPC)](#platform-notes-unity-grpc)
+  - [Locking the wire format with a baseline](#locking-the-wire-format-with-a-baseline)
   - [Error handling](#error-handling)
 - [MemoryPartitioner](#using-memorypartitioner)
 - [Building and testing](#building-and-testing)
@@ -38,7 +41,7 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 2.2.0
+dotnet add package StreamScribe --version 2.3.0
 ```
 
 ## Quick start
@@ -311,6 +314,36 @@ public sealed partial class PlayerProfile
 
 Rules: once one member is optional, every later member must be optional too; bit fields cannot be optional.
 
+### Polymorphism with unions
+
+An `abstract` `[ScribeSerializable]` root plus `[ScribeUnionCase(tag, typeof(Case))]` attributes gives you a self-describing discriminated union — a `VarUInt32` tag first, then the case payload. Always serialize through the root type; unknown tags on read throw a version-skew error instead of misreading:
+
+```csharp
+[ScribeSerializable]
+[ScribeUnionCase(1, typeof(Circle))]
+[ScribeUnionCase(2, typeof(Rect))]
+public abstract partial class Shape { }
+
+[ScribeSerializable]
+public sealed partial class Circle : Shape
+{
+    [ScribeField(0)] public int Radius { get; set; }
+}
+```
+
+Rules: the root carries no `[ScribeField]` members of its own; tags are unique; every case is a concrete type deriving from the root (union-in-union is rejected). Cases may themselves contain any member kind, including nested unions' siblings — nested models of a union type work too, since the tag travels with the payload.
+
+### Protocol handshake with ScribeProtocol
+
+`ScribeProtocol` turns the layout hash into a connection handshake: the dialing peer sends `ScribeProtocol.Fingerprint<T>()` first, and the listener calls `ScribeProtocol.EnsureCompatible<T>(remote)`. Matching versions connect; anything else throws `ScribeHandshakeException` carrying both fingerprints — a version-skew failure you can log and act on, instead of silently misreading packets:
+
+```csharp
+// Listener side, once per connection:
+ScribeProtocol.EnsureCompatible<PlayerState>(peer.Hello.Fingerprint);
+```
+
+A handshake failure means "different protocol version", not "bad bytes" — so it is a separate exception hierarchy from `ScribeSerializationException`, which still means the data itself was invalid.
+
 ### String encodings
 
 `TextEncoding` selects the `string` encoding; lengths are always **encoded byte counts**:
@@ -349,6 +382,26 @@ public sealed partial class Event
 
 Framing options (`Format`, `LengthPrefix`, `FixedLength`, `BitWidth`, `CountFrom`) are rejected for converted members; `Endian`, `Optional` and `PadAfter` keep working and are passed in for the converter to honor.
 
+### Inline converters with lambdas
+
+Attribute arguments cannot carry lambdas, so the lambda form is registered in code and referenced by name — the same split as Entity Framework's `ValueConverter` configuration API:
+
+```csharp
+ScribeConverters.Register<DateTime>("unix-seconds",
+    (s, value, f, e) => s.WriteInt64((long)(value - DateTime.UnixEpoch).TotalSeconds, e),
+    (s, f, e) => DateTime.UnixEpoch.AddSeconds(s.ReadInt64(e)));
+
+[ScribeSerializable]
+public sealed partial class Event
+{
+    [ScribeField(0)]
+    [ScribeConverter("unix-seconds")]
+    public DateTime At { get; set; }
+}
+```
+
+Names are case-sensitive and process-wide — register once at startup, before the first serialize/deserialize call (the plan stores the name; the lambdas resolve at use time, so registration order relative to model use does not matter). Unknown names and member-type mismatches throw `ScribeSerializationException` from both backends. Prefer converter classes for trimming and NativeAOT: registry lambdas compile to delegates the trimmer cannot see through. The analyzer cannot validate registry names (they are runtime data, so there is no dedicated diagnostic) — it only checks the same option restrictions as for class converters.
+
 ### Checksums with ScribeCrc32Converter
 
 The built-in `ScribeCrc32Converter` appends an IEEE CRC32 trailer covering every byte written before it. Attach it to a `uint` member placed after the protected data — the member value is ignored on write, and a mismatch throws on read:
@@ -368,6 +421,18 @@ public sealed partial class SignedFrame
 }
 ```
 
+### Compressing payloads with ScribeBrotliConverter
+
+The built-in `ScribeBrotliConverter` stores a `byte[]` member Brotli-compressed behind a `VarUInt32` compressed-length prefix. Use it for bulky, compressible data (snapshots, logs, batched events) — not for small or already-compressed payloads:
+
+```csharp
+[ScribeField(1)]
+[ScribeConverter(typeof(ScribeBrotliConverter))]
+public byte[] Snapshot { get; set; } = [];
+```
+
+Both the compressed length and the decompressed output are capped at `ScribeSerializerOptions.Default.MaxArrayLength`, so hostile inputs throw instead of exhausting memory. Note this is the process-wide default, not per-call options — converters never see the call's options instance.
+
 ### Serializing and deserializing
 
 ```csharp
@@ -384,6 +449,19 @@ var m = ScribeSerializer.Deserialize<PlayerState>(memory, options);
 ```
 
 `ScribeSerializer` caches validated per-type plans (`ClearCache()` drops them, e.g. in tests). Model problems throw `ScribeSerializationException`; truncated input still throws `EndOfStreamException`.
+
+### Framing a message stream
+
+`ScribeFraming` sends whole models over any `Stream` (sockets, pipes, files) as 4-byte-little-endian-length + payload frames, and reads them back one by one or as an async sequence. Frame lengths are capped at `MaxArrayLength` on read:
+
+```csharp
+await ScribeFraming.WriteMessageAsync(socketStream, packet, ct);
+
+await foreach (var incoming in ScribeFraming.ReadMessagesAsync<TelemetryPacket>(socketStream, cancellationToken: ct))
+{
+    Handle(incoming);
+}
+```
 
 ### Safety limits
 
@@ -444,6 +522,9 @@ The analyzer reports model problems at compile time:
 | `SS1011` | Info | `[ScribeField]` members are inherited from a base type — the type uses the reflection serializer |
 | `SS1012` | Error | Invalid serializable member (static, indexer, init-only, read-only field, …) |
 | `SS1013` | Error | Invalid condition (`When` target missing, not `bool`, not earlier, or illegal combination) |
+| `SS1014` | Error | Wire baseline drift vs the checked-in `ScribeBaseline.txt` (removed/renumbered member, new required member, changed union cases) |
+| `SS1015` | Error | Invalid union case (duplicate/negative tag, non-concrete or foreign case, case-in-union, …) |
+| `SS1016` | Error | Union root declares `[ScribeField]` members — data lives on the case types |
 
 Model errors also surface at runtime as `ScribeSerializationException` when the reflection path validates the plan.
 
@@ -456,6 +537,61 @@ Console.WriteLine(ScribeDebug.DumpLayout<TelemetryPacket>());
 ```
 
 `ScribeDebug.LayoutHash<T>()` returns a stable 16-hex-character hash of everything that affects wire bytes — record it in a test and treat any change as a protocol break. The byte-level contract lives in `docs/WIRE-SPEC.md`.
+
+`ScribeDebug.Inspect<T>(bytes)` decodes a real payload and renders an annotated hex-dump — one line per member with byte offsets, dotted paths, decoded values and raw hex — for debugging captures from sockets, files or other platforms:
+
+```csharp
+Console.WriteLine(ScribeDebug.Inspect<TelemetryPacket>(captured));
+```
+
+```text
+0000..0004  TelemetryPacket.Id : Int32 (Little) = 42  | 2a000000
+0004..0007  TelemetryPacket.Name : string (Utf8, prefix VarUInt32) = "hi"  | 026869
+...
+----..----  TelemetryPacket.Maybe : <absent: end of input>
+```
+
+Absent `Optional`/`When` members show as `<absent: ...>` markers and truncated input ends with a `<truncated: ...>` marker instead of throwing. Anything fundamentally undecodable (unknown union tag, exceeded limits) still throws like the serializer.
+
+### Platform notes (Unity, gRPC)
+
+- [Unity](docs/UNITY.md) — plain-C# model assembly, IL2CPP `link.xml`, generated-vs-reflection backend notes, framing and handshake over game sockets.
+- [gRPC](docs/GRPC.md) — Scribe bytes in a `bytes` field or a custom `Marshallers.Create` marshaller, fingerprint metadata for version skew, streaming snapshots.
+
+### Locking the wire format with a baseline
+
+`LayoutHash` tells you *that* something changed; a baseline tells you *what*. Dump the wire-relevant shape of your protocol entry points with `ScribeDebug.DumpBaseline()`, check the output into source control (e.g. `ScribeBaseline.txt`), and assert it in a test with `ScribeDebug.VerifyBaseline()`:
+
+```csharp
+// One-time: File.WriteAllText("ScribeBaseline.txt", ScribeDebug.DumpBaseline(typeof(PlayerState)));
+
+[Fact]
+public void Wire_Baseline_Holds()
+{
+    ScribeDebug.VerifyBaseline(File.ReadAllText("ScribeBaseline.txt"), typeof(PlayerState));
+}
+```
+
+The evolution policy is strict on purpose: removing a type or member, renumbering an order, changing a union case set, or adding a *required* member fails; adding an *optional* member or a brand-new type passes. Regenerate the file only for intentional protocol changes and review the diff.
+
+To catch drift even earlier, the analyzer reports `SS1014` at compile time when the models disagree with the checked-in file. Opt in by adding the baseline as an analyzer additional file in your project:
+
+```xml
+<ItemGroup>
+  <AdditionalFiles Include="ScribeBaseline.txt" />
+</ItemGroup>
+```
+
+Without that file the rule stays silent; with it, a removed member, a renumbered order, a new required member, or a changed case set is a build error pointing at the model.
+
+### Exporting schemas (JSON Schema / TypeScript)
+
+`ScribeSchema` exports a model's JSON shape for cross-language consumers — the property names and JSON types, not the byte layout (`Optional`/`When` members become non-required / `?`):
+
+```csharp
+string jsonSchema = ScribeSchema.ToJsonSchema<TelemetryPacket>(); // draft 2020-12
+string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export interface ...
+```
 
 ### Error handling
 
@@ -506,7 +642,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 ## Project layout
 
 - `src/StreamScribe` — the library: `Stream/` (streams, builder, extensions, `BitPack`), `Serialization/` (attributes, `ScribeSerializer`, `ScribeWire` backend, converters, debug helpers).
-- `src/StreamScribe.Generators` — the Roslyn component: `ScribeGenerator` (emits `ScribeWriteTo`/`ScribeReadFrom`), `ScribeAnalyzer` (`SS1001`–`SS1013`), the `SS1010` "Make partial" code fix, shared `ScribeModel`.
+- `src/StreamScribe.Generators` — the Roslyn component: `ScribeGenerator` (emits `ScribeWriteTo`/`ScribeReadFrom`), `ScribeAnalyzer` (`SS1001`–`SS1016`), the `SS1010` "Make partial" code fix, shared `ScribeModel`.
 - `tests/StreamScribe.Tests` — xUnit suite, including golden vectors, differential tests and the model fuzzer.
 - `benchmarks/StreamScribe.Benchmarks` — BenchmarkDotNet harnesses.
 - `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path.

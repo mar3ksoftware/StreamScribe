@@ -197,6 +197,12 @@ public static class ScribeSerializer
 
     private static void WritePlan(IWriteContext stream, object value, ScribeTypePlan plan)
     {
+        if (plan.IsUnion)
+        {
+            WriteUnion(stream, value, plan);
+            return;
+        }
+
         for (var i = 0; i < plan.Members.Length; i++)
         {
             var member = plan.Members[i];
@@ -216,6 +222,25 @@ public static class ScribeSerializer
         }
     }
 
+    private static void WriteUnion(IWriteContext stream, object value, ScribeTypePlan plan)
+    {
+        // Exact runtime-type match: subclasses of a case are not silently folded
+        // into their parent case. Serialize through the case type for those.
+        var runtime = value.GetType();
+        foreach (var c in plan.UnionCases)
+        {
+            if (c.CaseType == runtime)
+            {
+                stream.WriteVarUInt32((uint)c.Tag);
+                WritePlan(stream, value, c.CasePlan);
+                return;
+            }
+        }
+
+        throw new ScribeSerializationException(
+            $"Cannot serialize '{runtime.FullName}' as union '{plan.Type.FullName}': no [ScribeUnionCase] matches this runtime type. Serialize the exact case type.");
+    }
+
     private static bool IsEnabled(object container, ScribeTypePlan plan, int index)
     {
         var member = plan.Members[index];
@@ -230,6 +255,11 @@ public static class ScribeSerializer
     private static object ReadPlan(IReadContext stream, ScribeTypePlan plan, ScribeSerializerOptions options, int depth)
     {
         EnterDepth(options, depth, plan.Type.FullName ?? plan.Type.Name);
+        if (plan.IsUnion)
+        {
+            return ReadUnion(stream, plan, options, depth);
+        }
+
         var instance = CreateInstance(plan.Type);
         var values = new object?[plan.Members.Length];
         for (var i = 0; i < plan.Members.Length; i++)
@@ -273,6 +303,21 @@ public static class ScribeSerializer
         return instance;
     }
 
+    private static object ReadUnion(IReadContext stream, ScribeTypePlan plan, ScribeSerializerOptions options, int depth)
+    {
+        var tag = (int)stream.ReadVarUInt32();
+        foreach (var c in plan.UnionCases)
+        {
+            if (c.Tag == tag)
+            {
+                return ReadPlan(stream, c.CasePlan, options, depth + 1);
+            }
+        }
+
+        throw new ScribeSerializationException(
+            $"Unknown union tag {tag} for '{plan.Type.FullName}'. The peer speaks a newer protocol version; update this end.");
+    }
+
     private static object CreateInstance(Type type)
     {
         if (type.IsValueType)
@@ -298,6 +343,10 @@ public static class ScribeSerializer
         if (member.Converter != null)
         {
             member.Converter.Write(stream, raw, member.Attr!, member.Endian);
+        }
+        else if (member.ConverterName != null)
+        {
+            ScribeConverters.Resolve(member.ConverterName, member.MemberType, member.Name).Write(stream, raw, member.Attr!, member.Endian);
         }
         else
         {
@@ -346,6 +395,11 @@ public static class ScribeSerializer
         if (member.Converter != null)
         {
             return member.Converter.Read(stream, member.Attr!, member.Endian);
+        }
+
+        if (member.ConverterName != null)
+        {
+            return ScribeConverters.Resolve(member.ConverterName, member.MemberType, member.Name).Read(stream, member.Attr!, member.Endian);
         }
 
         switch (member.Kind)
@@ -892,7 +946,7 @@ public static class ScribeSerializer
         }
     }
 
-    private static object? ReadPrimitiveValue(
+    internal static object? ReadPrimitiveValue(
         IReadContext stream,
         Type codecType,
         bool isEnum,
