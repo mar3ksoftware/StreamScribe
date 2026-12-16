@@ -799,7 +799,31 @@ public static class ScribeWire
         Type memberType,
         string label)
     {
-        ScribeConverters.Resolve(converterName, memberType, label).Write(stream, value, new ScribeFieldAttribute(), endian);
+        WriteConvertedNamed(stream, value, endian, converterName, memberType, label, new ScribeFieldAttribute());
+    }
+
+    /// <summary>
+    /// Writes a member through a named inline converter from the
+    /// <see cref="ScribeConverters"/> registry.
+    /// </summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="value">The member value.</param>
+    /// <param name="endian">The member's resolved endianness.</param>
+    /// <param name="converterName">The name passed to <see cref="ScribeConverters.Register{T}"/>.</param>
+    /// <param name="memberType">The exact member type; must match the registered <c>T</c>.</param>
+    /// <param name="label">The member being written, used in error messages.</param>
+    /// <param name="field">The declared field options passed to the converter.</param>
+    /// <exception cref="ScribeSerializationException">The name is unknown or its member type mismatches.</exception>
+    public static void WriteConvertedNamed(
+        IWriteContext stream,
+        object? value,
+        Endian endian,
+        string converterName,
+        Type memberType,
+        string label,
+        ScribeFieldAttribute field)
+    {
+        ScribeConverters.Resolve(converterName, memberType, label).Write(stream, value, field, endian);
     }
 
     /// <summary>
@@ -821,7 +845,31 @@ public static class ScribeWire
         Type memberType,
         string label)
     {
-        return ScribeConverters.Resolve(converterName, memberType, label).Read(stream, new ScribeFieldAttribute(), endian);
+        return ReadConvertedNamed(stream, endian, converterName, memberType, label, new ScribeFieldAttribute());
+    }
+
+    /// <summary>
+    /// Reads a member through a named inline converter from the
+    /// <see cref="ScribeConverters"/> registry.
+    /// </summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="endian">The member's resolved endianness.</param>
+    /// <param name="converterName">The name passed to <see cref="ScribeConverters.Register{T}"/>.</param>
+    /// <param name="memberType">The exact member type; must match the registered <c>T</c>.</param>
+    /// <param name="label">The member being read, used in error messages.</param>
+    /// <returns>The decoded member value.</returns>
+    /// <param name="field">The declared field options passed to the converter.</param>
+    /// <exception cref="ScribeSerializationException">The name is unknown or its member type mismatches.</exception>
+    /// <exception cref="EndOfStreamException">The stream ends before the value is complete.</exception>
+    public static object? ReadConvertedNamed(
+        IReadContext stream,
+        Endian endian,
+        string converterName,
+        Type memberType,
+        string label,
+        ScribeFieldAttribute field)
+    {
+        return ScribeConverters.Resolve(converterName, memberType, label).Read(stream, field, endian);
     }
 
     /// <summary>

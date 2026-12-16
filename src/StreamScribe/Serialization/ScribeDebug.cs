@@ -78,6 +78,11 @@ public static class ScribeDebug
                 details.Append($", count from {member.CountFromName}");
             }
 
+            if (member.WhenSourceIndex >= 0)
+            {
+                details.Append($", when {member.WhenSourceName}");
+            }
+
             if (member.Converter != null)
             {
                 details.Append($", converter {member.Converter.GetType().FullName}");
@@ -467,6 +472,26 @@ public static class ScribeDebug
         }
     }
 
+    /// <summary>Checks whether two saved baselines describe the same recorded member orders and union case sets.</summary>
+    /// <param name="expected">The reference baseline text.</param>
+    /// <param name="actual">The candidate baseline text.</param>
+    /// <returns><c>true</c> when both baselines record the same member orders and union case sets.</returns>
+    /// <exception cref="ScribeSerializationException">Either baseline is malformed.</exception>
+    /// <remarks>Ignores line order and comments. Additions count as differences because saved baselines do not record optionality.</remarks>
+    public static bool BaselinesMatch(string expected, string actual)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(actual);
+        var left = ParseBaseline(expected);
+        var right = ParseBaseline(actual);
+        return left.Count == right.Count && left.All(type =>
+            right.TryGetValue(type.Key, out var entry) &&
+            type.Value.Members.Count == entry.Members.Count &&
+            type.Value.Members.All(member => entry.Members.TryGetValue(member.Key, out var order) && order == member.Value) &&
+            type.Value.Cases.OrderBy(c => c.Tag).ThenBy(c => c.CaseName, StringComparer.Ordinal)
+                .SequenceEqual(entry.Cases.OrderBy(c => c.Tag).ThenBy(c => c.CaseName, StringComparer.Ordinal)));
+    }
+
     private sealed class BaselineTypeEntry
     {
         internal readonly System.Collections.Generic.Dictionary<string, int> Members = new(System.StringComparer.Ordinal);
@@ -742,9 +767,12 @@ public static class ScribeDebug
                     break;
                 }
 
-                if (member.WhenSourceIndex >= 0 && values[member.WhenSourceIndex] is not true)
+                if (member.WhenSourceIndex >= 0 && !member.EvaluateWhen(values[member.WhenSourceIndex]))
                 {
-                    Marker(path + "." + member.Name, "absent: When '" + member.WhenSourceName + "' was not true");
+                    var whenText = member.WhenOp == 0
+                        ? "absent: When '" + member.WhenSourceName + "' was not true"
+                        : "absent: condition '" + member.WhenSourceName + "' was not satisfied";
+                    Marker(path + "." + member.Name, whenText);
                     continue;
                 }
 

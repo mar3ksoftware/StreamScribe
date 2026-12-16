@@ -1,6 +1,8 @@
 using StreamScribe.Stream.Generic;
 
+using System.Globalization;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
 namespace StreamScribe.Serialization;
@@ -23,6 +25,11 @@ internal enum ScribeMemberKind
     List,
     Nested,
 }
+
+// Setter for one member. The container is by-ref so the setter can mutate
+// struct members through their box in place (dynamic IL loads the box
+// address, never needs to re-box).
+internal delegate void ScribeMemberSetter(ref object container, object? value);
 
 // One validated [ScribeField] member: how to get/set it and how to encode it.
 internal sealed class ScribeMemberPlan
@@ -50,6 +57,19 @@ internal sealed class ScribeMemberPlan
     internal int BitWidth;
     internal string? WhenSourceName;
     internal int WhenSourceIndex = -1;
+    // Parsed When condition ([[member][ ==|!= literal]]). Op: 0 = bare
+    // (truthy: bool true, or enum/integral != 0 normalized to Op 2 with
+    // literal 0), 1 = ==, 2 = !=. SourceKind: 0 = bool, 1 = enum/integral.
+    internal int WhenOp;
+    internal int WhenSourceKind;
+    internal bool WhenHasLiteral;
+    internal bool WhenBoolLiteral;
+    internal long WhenLongLiteral;
+    internal ulong WhenULongLiteral;
+    internal bool WhenLiteralIsULong;
+    // Compiled accessors (dynamic IL); null falls back to reflection.
+    internal Func<object, object?>? Getter;
+    internal ScribeMemberSetter? Setter;
     internal string? CountFromName;
     internal int CountFromIndex = -1;
     internal Type CountFromCodecType = typeof(int);
@@ -63,11 +83,22 @@ internal sealed class ScribeMemberPlan
 
     internal object? GetValue(object container)
     {
+        if (Getter != null)
+        {
+            return Getter(container);
+        }
+
         return Field != null ? Field.GetValue(container) : Property!.GetValue(container);
     }
 
-    internal void SetValue(object container, object? value)
+    internal void SetValue(ref object container, object? value)
     {
+        if (Setter != null)
+        {
+            Setter(ref container, value);
+            return;
+        }
+
         if (Field != null)
         {
             Field.SetValue(container, value);
@@ -76,6 +107,50 @@ internal sealed class ScribeMemberPlan
         {
             Property!.SetValue(container, value);
         }
+    }
+
+    // Evaluates this member's When condition against an already decoded/written
+    // source member value. Members without a condition are always enabled.
+    internal bool EvaluateWhen(object? sourceValue)
+    {
+        if (WhenSourceIndex < 0)
+        {
+            return true;
+        }
+
+        if (WhenSourceKind == 0)
+        {
+            var flag = sourceValue is true;
+            if (WhenOp == 1)
+            {
+                return flag == WhenBoolLiteral;
+            }
+
+            if (WhenOp == 2)
+            {
+                return flag != WhenBoolLiteral;
+            }
+
+            return flag;
+        }
+
+        if (WhenLiteralIsULong)
+        {
+            bool equal;
+            try
+            {
+                equal = Convert.ToUInt64(sourceValue, CultureInfo.InvariantCulture) == WhenULongLiteral;
+            }
+            catch (OverflowException)
+            {
+                equal = false;
+            }
+
+            return WhenOp == 1 ? equal : !equal;
+        }
+
+        var numeric = Convert.ToInt64(sourceValue, CultureInfo.InvariantCulture);
+        return WhenOp == 1 ? numeric == WhenLongLiteral : numeric != WhenLongLiteral;
     }
 }
 
@@ -424,6 +499,8 @@ internal sealed class ScribeTypePlan
             plan.Property = (PropertyInfo)member;
         }
 
+        TryCreateAccessors(plan, member);
+
         var isEnum = memberType.IsEnum;
         var codecType = isEnum ? Enum.GetUnderlyingType(memberType) : memberType;
 
@@ -701,6 +778,85 @@ internal sealed class ScribeTypePlan
         }
     }
 
+    // Parses "Member", "Member == literal" and "Member != literal" condition
+    // strings. Returns false for malformed text (empty side, whitespace inside
+    // a token, or more than one operator).
+    private static bool TryParseWhen(string raw, out string sourceName, out int op, out string? literal)
+    {
+        sourceName = string.Empty;
+        op = 0;
+        literal = null;
+        var text = raw.Trim();
+        if (text.Length == 0)
+        {
+            return false;
+        }
+
+        var eq = text.IndexOf("==", StringComparison.Ordinal);
+        var ne = text.IndexOf("!=", StringComparison.Ordinal);
+        if (eq >= 0 && ne >= 0)
+        {
+            return false;
+        }
+
+        string name;
+        if (eq >= 0 || ne >= 0)
+        {
+            var at = eq >= 0 ? eq : ne;
+            op = eq >= 0 ? 1 : 2;
+            name = text.Substring(0, at).Trim();
+            var rhs = text.Substring(at + 2).Trim();
+            if (rhs.Length == 0 || rhs.IndexOfAny(new[] { ' ', '\t' }) >= 0)
+            {
+                return false;
+            }
+
+            literal = rhs;
+        }
+        else
+        {
+            name = text;
+        }
+
+        if (name.Length == 0 || name.IndexOfAny(new[] { ' ', '\t', '.', '=', '!' }) >= 0)
+        {
+            return false;
+        }
+
+        sourceName = name;
+        return true;
+    }
+
+    private static bool TryParseWhenInteger(string text, out long longValue, out ulong ulongValue, out bool isULong)
+    {
+        longValue = 0;
+        ulongValue = 0;
+        isULong = false;
+        if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!ulong.TryParse(text.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulongValue))
+            {
+                return false;
+            }
+
+            isULong = true;
+            return true;
+        }
+
+        if (long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out longValue))
+        {
+            return true;
+        }
+
+        if (ulong.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulongValue))
+        {
+            isULong = true;
+            return true;
+        }
+
+        return false;
+    }
+
     private static void ResolveConditionSources(List<ScribeMemberPlan> members, Type type)
     {
         var indexByName = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -723,57 +879,140 @@ internal sealed class ScribeTypePlan
                 continue;
             }
 
-            if (!indexByName.TryGetValue(member.WhenSourceName, out var sourceIndex))
+            var label = $"Member '{type.FullName}.{member.Name}'";
+            if (!TryParseWhen(member.WhenSourceName, out var sourceName, out var op, out var literal))
             {
                 throw new ScribeSerializationException(
-                    $"Member '{type.FullName}.{member.Name}' names unknown condition member '{member.WhenSourceName}'. Conditions reference an earlier bool member.");
+                    $"{label} has malformed condition '{member.WhenSourceName}'. Use 'Member', 'Member == literal' or 'Member != literal'.");
+            }
+
+            if (!indexByName.TryGetValue(sourceName, out var sourceIndex))
+            {
+                throw new ScribeSerializationException(
+                    $"{label} names unknown condition member '{sourceName}'. Conditions reference an earlier bool, enum or integral member.");
             }
 
             if (sourceIndex == i)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{type.FullName}.{member.Name}' cannot condition on itself.");
+                    $"{label} cannot condition on itself.");
             }
 
             var source = members[sourceIndex];
             if (source.Order >= member.Order)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{type.FullName}.{member.Name}' condition member '{source.Name}' must come earlier (lower Order).");
+                    $"{label} condition member '{source.Name}' must come earlier (lower Order).");
             }
 
-            if (source.MemberType != typeof(bool))
+            var sourceIsBool = source.MemberType == typeof(bool);
+            var sourceIsEnum = source.IsEnum;
+            var sourceIsIntegral = !sourceIsEnum && source.Kind == ScribeMemberKind.Primitive && IsIntegralCodec(source.CodecType);
+            if (!sourceIsBool && !sourceIsEnum && !sourceIsIntegral)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{type.FullName}.{member.Name}' condition member '{source.Name}' must be a bool member.");
+                    $"{label} condition member '{source.Name}' must be a bool, enum or integral member.");
             }
 
             if (source.IsOptional)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{type.FullName}.{member.Name}' condition member '{source.Name}' must always be present (it cannot be Optional).");
+                    $"{label} condition member '{source.Name}' must always be present (it cannot be Optional).");
+            }
+
+            string canonical;
+            member.WhenSourceKind = sourceIsBool ? 0 : 1;
+            if (sourceIsBool)
+            {
+                member.WhenOp = op;
+                if (op == 0)
+                {
+                    canonical = sourceName;
+                }
+                else
+                {
+                    if (!bool.TryParse(literal, out var boolLiteral))
+                    {
+                        throw new ScribeSerializationException(
+                            $"{label} condition literal '{literal}' is not a bool literal for member '{source.Name}'.");
+                    }
+
+                    member.WhenHasLiteral = true;
+                    member.WhenBoolLiteral = boolLiteral;
+                    canonical = sourceName + (op == 1 ? " == " : " != ") + (boolLiteral ? "true" : "false");
+                }
+            }
+            else
+            {
+                if (op == 0)
+                {
+                    // Bare enum/integral member: present when non-zero.
+                    op = 2;
+                    literal = "0";
+                }
+
+                long longLiteral = 0;
+                ulong ulongLiteral = 0;
+                var isULong = false;
+                var parsed = false;
+                if (sourceIsEnum && literal != null && Array.IndexOf(Enum.GetNames(source.MemberType), literal) >= 0)
+                {
+                    var enumValue = Enum.Parse(source.MemberType, literal);
+                    if (source.CodecType == typeof(ulong))
+                    {
+                        ulongLiteral = Convert.ToUInt64(enumValue, CultureInfo.InvariantCulture);
+                        isULong = true;
+                    }
+                    else
+                    {
+                        longLiteral = Convert.ToInt64(enumValue, CultureInfo.InvariantCulture);
+                    }
+
+                    parsed = true;
+                }
+                else if (literal != null && TryParseWhenInteger(literal, out longLiteral, out ulongLiteral, out isULong))
+                {
+                    parsed = true;
+                }
+
+                if (!parsed)
+                {
+                    throw new ScribeSerializationException(
+                        $"{label} condition literal '{literal}' is not valid for member '{source.Name}'.");
+                }
+
+                member.WhenOp = op;
+                member.WhenHasLiteral = true;
+                member.WhenLongLiteral = longLiteral;
+                member.WhenULongLiteral = ulongLiteral;
+                member.WhenLiteralIsULong = isULong;
+                var literalText = isULong
+                    ? ulongLiteral.ToString(CultureInfo.InvariantCulture)
+                    : longLiteral.ToString(CultureInfo.InvariantCulture);
+                canonical = sourceName + (op == 1 ? " == " : " != ") + literalText;
             }
 
             if (member.IsBitField)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{type.FullName}.{member.Name}' is a conditional bit field, which is not supported. Conditions apply to whole members.");
+                    $"{label} is a conditional bit field, which is not supported. Conditions apply to whole members.");
             }
 
             if (member.IsOptional)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{type.FullName}.{member.Name}' combines When with Optional. Use one presence mechanism.");
+                    $"{label} combines When with Optional. Use one presence mechanism.");
             }
 
             member.WhenSourceIndex = sourceIndex;
+            member.WhenSourceName = canonical;
 
             for (var k = 0; k < members.Count; k++)
             {
                 if (members[k].CountFromName == member.Name)
                 {
                     throw new ScribeSerializationException(
-                        $"Member '{type.FullName}.{member.Name}' is conditional, so it cannot serve as a CountFrom source for '{members[k].Name}'.");
+                        $"{label} is conditional, so it cannot serve as a CountFrom source for '{members[k].Name}'.");
                 }
             }
 
@@ -783,9 +1022,96 @@ internal sealed class ScribeTypePlan
                 if (countSource.WhenSourceName != null)
                 {
                     throw new ScribeSerializationException(
-                        $"Member '{type.FullName}.{member.Name}' count source '{countSource.Name}' is conditional and may be absent. Count sources must be unconditional.");
+                        $"{label} count source '{countSource.Name}' is conditional and may be absent. Count sources must be unconditional.");
                 }
             }
+        }
+    }
+
+    // Compiles dynamic-IL accessors for a member so the reflection path
+    // avoids FieldInfo/PropertyInfo invoke overhead. Struct members are
+    // accessed through the box address (unbox), so setters mutate the box in
+    // place. Any failure (unusual member shapes, generics) leaves the
+    // reflection fallback in place.
+    private static void TryCreateAccessors(ScribeMemberPlan plan, MemberInfo member)
+    {
+        try
+        {
+            var declaring = member.DeclaringType;
+            if (declaring is null)
+            {
+                return;
+            }
+
+            // Dynamic assemblies (Reflection.Emit models) and generic
+            // declaring/member shapes cannot be token-resolved reliably by a
+            // DynamicMethod; reflection stays correct there, so keep it.
+            if (declaring.Assembly.IsDynamic || declaring.IsGenericType || plan.MemberType.ContainsGenericParameters)
+            {
+                return;
+            }
+
+            var field = member as FieldInfo;
+            var property = member as PropertyInfo;
+            var getterMethod = property?.GetGetMethod(nonPublic: true);
+            var setterMethod = property?.GetSetMethod(nonPublic: true);
+            if (field is { IsStatic: true } || getterMethod is { IsStatic: true } || setterMethod is { IsStatic: true })
+            {
+                return;
+            }
+
+            if (field is null && (getterMethod is null || setterMethod is null))
+            {
+                return;
+            }
+
+            var isValueDeclaring = declaring.IsValueType;
+            var module = declaring.Module;
+
+            var getterDm = new DynamicMethod("ScribeGet_" + plan.Name, typeof(object), new[] { typeof(object) }, module, skipVisibility: true);
+            var il = getterDm.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(isValueDeclaring ? OpCodes.Unbox : OpCodes.Castclass, declaring);
+            if (field != null)
+            {
+                il.Emit(OpCodes.Ldfld, field);
+            }
+            else
+            {
+                il.Emit(isValueDeclaring ? OpCodes.Call : OpCodes.Callvirt, getterMethod!);
+            }
+
+            if (plan.MemberType.IsValueType)
+            {
+                il.Emit(OpCodes.Box, plan.MemberType);
+            }
+
+            il.Emit(OpCodes.Ret);
+            plan.Getter = (Func<object, object?>)getterDm.CreateDelegate(typeof(Func<object, object?>));
+
+            var setterDm = new DynamicMethod("ScribeSet_" + plan.Name, typeof(void), new[] { typeof(object).MakeByRefType(), typeof(object) }, module, skipVisibility: true);
+            il = setterDm.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldind_Ref);
+            il.Emit(isValueDeclaring ? OpCodes.Unbox : OpCodes.Castclass, declaring);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(plan.MemberType.IsValueType ? OpCodes.Unbox_Any : OpCodes.Castclass, plan.MemberType);
+            if (field != null)
+            {
+                il.Emit(OpCodes.Stfld, field);
+            }
+            else
+            {
+                il.Emit(isValueDeclaring ? OpCodes.Call : OpCodes.Callvirt, setterMethod!);
+            }
+
+            il.Emit(OpCodes.Ret);
+            plan.Setter = (ScribeMemberSetter)setterDm.CreateDelegate(typeof(ScribeMemberSetter));
+        }
+        catch (Exception)
+        {
+            plan.Getter = null;
+            plan.Setter = null;
         }
     }
 

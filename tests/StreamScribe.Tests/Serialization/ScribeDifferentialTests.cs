@@ -303,7 +303,7 @@ public sealed class ScribeDifferentialTests
         };
         yield return new object[]
         {
-            "using StreamScribe.Serialization;" + InternalsVisibleTo + "namespace ScribeDiff; [ScribeSerializable] public sealed partial class BadWhen { [ScribeField(0)] public int Flag { get; set; } [ScribeField(1, When = nameof(Flag))] public int Value { get; set; } }",
+            "using StreamScribe.Serialization;" + InternalsVisibleTo + "namespace ScribeDiff; [ScribeSerializable] public sealed partial class BadWhenSelf { [ScribeField(0)] public int Flag { get; set; } [ScribeField(1, When = nameof(Value))] public int Value { get; set; } }",
         };
         yield return new object[]
         {

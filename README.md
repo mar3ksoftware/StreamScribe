@@ -27,6 +27,8 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
   - [Inline converters with lambdas](#inline-converters-with-lambdas)
   - [Checksums with ScribeCrc32Converter](#checksums-with-scribecrc32converter)
   - [Serializing and deserializing](#serializing-and-deserializing)
+  - [Pipelines and buffer writers](#pipelines-and-buffer-writers)
+  - [Tagged envelopes (opt-in)](#tagged-envelopes-opt-in)
   - [Safety limits](#safety-limits)
   - [Source generator and analyzer](#source-generator-and-analyzer)
   - [Diagnostics reference](#diagnostics-reference)
@@ -41,7 +43,7 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 2.3.0
+dotnet add package StreamScribe --version 2.4.0
 ```
 
 ## Quick start
@@ -187,7 +189,7 @@ All options live on `[ScribeField]` and are compile-time constants:
 | `FixedLength` | `string`, `byte[]`, collections | `0` (prefixed mode) | Exact byte count (`string`/`byte[]`) or exact element count (collections); no prefix is written |
 | `BitOffset` / `BitWidth` | bit-capable types | `0` (whole member) | Packs the member into a shared bit unit; see below |
 | `CountFrom` | `string`, `byte[]`, collections | `null` | Takes the count from an earlier integral member instead of a prefix |
-| `When` | whole members | `null` | Present only when the named earlier `bool` member is `true` |
+| `When` | whole members | `null` | Present only when the condition over the named earlier bool/enum/integral member holds (`"Flag"`, `"Mode == Fast"`, `"Count != 0"`) |
 | `Optional` | whole members | `false` | Trailing members may be absent; see versioning |
 | `PadAfter` | whole members | `0` | Reserved zero bytes written after the member, skipped on read |
 | `TextEncoding` | `string` (+ `string` elements) | `Utf8` | `Utf8`, `Ascii`, `Latin1`, `Utf16` |
@@ -282,7 +284,7 @@ For `string` members the count is the **encoded byte count**; for collections it
 
 ### Conditional members with When
 
-`When` gates a member on an earlier `bool` flag: when the flag is `false` the member occupies zero bytes, and on read it keeps its default value:
+`When` gates a member on an earlier member: when the condition is not satisfied the member occupies zero bytes, and on read it keeps its default value. The condition is `Member`, `Member == literal` or `Member != literal` over a `bool`, enum or integral member — a bare name means `true` for `bool` and non-zero otherwise; enum literals may be member names:
 
 ```csharp
 [ScribeSerializable]
@@ -296,7 +298,7 @@ public sealed partial class TelemetryOrDebug
 }
 ```
 
-Rules: the flag has a strictly lower `Order`, is `bool` and unconditional; conditions chain (a flag may itself be conditional); a conditional member is a whole, non-optional member and cannot serve as a `CountFrom` source (its own `CountFrom` source must be unconditional). Bit-field flags are allowed — only bit-field *dependents* are rejected.
+Rules: the condition member has a strictly lower `Order`, is bool/enum/integral and unconditional; conditions chain (a condition member may itself be conditional); a conditional member is a whole, non-optional member and cannot serve as a `CountFrom` source (its own `CountFrom` source must be unconditional). Bit-field condition members are allowed — only bit-field *dependents* are rejected.
 
 ### Protocol versioning with Optional
 
@@ -463,6 +465,45 @@ await foreach (var incoming in ScribeFraming.ReadMessagesAsync<TelemetryPacket>(
 }
 ```
 
+### Pipelines and buffer writers
+
+`ScribePipeFraming` speaks the identical frames (4-byte little-endian length + payload) over `System.IO.Pipelines`, so pipe and stream peers share one protocol. Writing flushes and honors backpressure without completing the writer; reading uses incremental reads, so frames larger than the pipe pause threshold cannot deadlock:
+
+```csharp
+using System.IO.Pipelines;
+
+var pipe = new Pipe();
+await ScribePipeFraming.WriteMessageAsync(pipe.Writer, packet, ct);
+
+var one = await ScribePipeFraming.ReadMessageAsync<TelemetryPacket>(pipe.Reader, cancellationToken: ct);
+await foreach (var incoming in ScribePipeFraming.ReadMessagesAsync<TelemetryPacket>(pipe.Reader, cancellationToken: ct))
+{
+    Handle(incoming);
+}
+```
+
+`ScribeSerializer.SerializeTo(value, destination)` appends the usual ordered bytes to any `IBufferWriter<byte>` (e.g. an `ArrayBufferWriter<byte>` or a `PipeWriter`). Serialization is staged first, so a failing model leaves the writer untouched; this is not a zero-copy path.
+
+### Tagged envelopes (opt-in)
+
+`ScribeTagged` is a separate, opt-in wire contract for independently versioned fields — it is **not** a retrofit into ordered models, whose bytes are unchanged. Each field is `tag (UInt32 LE) + length (UInt32 LE) + payload`, written in strictly increasing tag order (tag 0 is reserved); payloads are usually `ScribeSerializer.Serialize(...)` of a per-field model:
+
+```csharp
+var fields = new Dictionary<uint, ReadOnlyMemory<byte>>
+{
+    [1] = ScribeSerializer.Serialize(header),   // byte[] converts implicitly
+    [2] = ScribeSerializer.Serialize(payload),
+};
+var sink = new ArrayBufferWriter<byte>();
+ScribeTagged.Write(sink, fields);
+
+// Read only the tags you know; unknown entries are skipped after validation.
+var known = ScribeTagged.Read(sink.WrittenMemory, new HashSet<uint> { 1, 2 });
+var headerCopy = ScribeSerializer.Deserialize<Header>(known[1]);
+```
+
+Readers get borrowed slices for the requested tags only, must check required tags themselves, and get `FormatException` for out-of-order tags and `EndOfStreamException` for truncated entries. Byte-level details: `docs/WIRE-SPEC.md` §14.
+
 ### Safety limits
 
 Deserialization is bounded by `ScribeSerializerOptions`:
@@ -521,7 +562,7 @@ The analyzer reports model problems at compile time:
 | `SS1010` | Info | The type cannot use source generation and falls back to reflection — make it (and its containers) `partial` |
 | `SS1011` | Info | `[ScribeField]` members are inherited from a base type — the type uses the reflection serializer |
 | `SS1012` | Error | Invalid serializable member (static, indexer, init-only, read-only field, …) |
-| `SS1013` | Error | Invalid condition (`When` target missing, not `bool`, not earlier, or illegal combination) |
+| `SS1013` | Error | Invalid condition (`When` target missing, not bool/enum/integral, bad literal, not earlier, or illegal combination) |
 | `SS1014` | Error | Wire baseline drift vs the checked-in `ScribeBaseline.txt` (removed/renumbered member, new required member, changed union cases) |
 | `SS1015` | Error | Invalid union case (duplicate/negative tag, non-concrete or foreign case, case-in-union, …) |
 | `SS1016` | Error | Union root declares `[ScribeField]` members — data lives on the case types |
@@ -584,6 +625,8 @@ To catch drift even earlier, the analyzer reports `SS1014` at compile time when 
 
 Without that file the rule stays silent; with it, a removed member, a renumbered order, a new required member, or a changed case set is a build error pointing at the model.
 
+Two saved baselines can also be compared directly with `ScribeDebug.BaselinesMatch(expected, actual)` — line order and comments are ignored, but additions count as differences (saved baselines do not record optionality). That is exactly what the command-line tool's `baseline compare` wraps.
+
 ### Exporting schemas (JSON Schema / TypeScript)
 
 `ScribeSchema` exports a model's JSON shape for cross-language consumers — the property names and JSON types, not the byte layout (`Optional`/`When` members become non-required / `?`):
@@ -603,6 +646,23 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 | `CountFrom` mismatch on write, CRC mismatch on read | `ScribeSerializationException` |
 | Absent conditional read as default (`null` for nested) | by design, no exception |
 | `null` nested member on write | `ScribeSerializationException` |
+
+## Command-line tool
+
+The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
+
+```sh
+dotnet tool install --global StreamScribe.Tool --version 2.4.0
+```
+
+| Command | Behavior |
+|---|---|
+| `streamscribe baseline compare OLD NEW` | Exit 0 when two saved baselines match, 1 when they differ (text files only — no assembly loading) |
+| `streamscribe baseline verify BASELINE DLL TYPE [TYPE ...]` | `VerifyBaseline` against types loaded from your assembly |
+| `streamscribe inspect DLL TYPE CAPTURE` | Annotated hex-dump (`ScribeDebug.Inspect`) of a capture file |
+| `streamscribe schema json DLL TYPE` / `schema ts DLL TYPE` | JSON Schema / TypeScript for the model |
+
+Type names are full type names (nested types use `+`, as in `Type.FullName`). Assembly-loading commands resolve dependencies from the target assembly's folder. Wrong arguments print usage to stderr and exit 2; load/parse failures print the error and exit 1.
 
 ## Using `MemoryPartitioner`
 
@@ -636,8 +696,9 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - **Golden wire vectors** (`tests/StreamScribe.Tests/WireVectors/*.bin`): frozen byte sequences every backend must reproduce. If you intentionally change the wire format, re-record with `SCRIBE_RECORD_VECTORS=1 dotnet test -c Release` and review the `git diff` of the `.bin` files.
 - **Differential backend tests**: compile random models in-memory with the real `ScribeGenerator` and require reflection bytes == generated bytes. Invalid models must fail on both sides (no generated code + `ScribeSerializationException`).
 - **Model fuzzer**: builds random valid/invalid types at runtime with `Reflection.Emit` and round-trips them through the reflection backend.
-- **Benchmarks** (BenchmarkDotNet, incl. MemoryPack/protobuf-net comparisons): `dotnet run -c Release --project benchmarks/StreamScribe.Benchmarks --filter *SerializationComparison*`.
-- **CI** (`.github/workflows/dotnet.yml`): build, test, `dotnet pack` with an analyzer-payload check (`analyzers/dotnet/cs/` inside the nupkg), and a trimmed publish + run of `samples/TrimSmoke` (generated-path only, NativeAOT-friendly).
+- **Benchmarks** (BenchmarkDotNet, incl. MemoryPack/protobuf-net comparisons): `dotnet run -c Release --project benchmarks/StreamScribe.Benchmarks --filter *SerializationComparison*`. Pipeline/buffer-writer framing paths: `--filter *PipelineFraming*`.
+- **CI** (`.github/workflows/dotnet.yml`): build, test, `dotnet pack` with an analyzer-payload check (`analyzers/dotnet/cs/` inside the nupkg), a trimmed publish + run of `samples/TrimSmoke` (generated-path only), a NativeAOT publish of the same sample, and a tool smoke run (`baseline compare` exit codes 0/1).
+- **Compatibility sample** (`samples/Compat230`, not in the solution): decodes the frozen G1 golden bytes through the published StreamScribe 2.3.0 NuGet package and re-encodes them — swap in a project reference to compare against a local build. The golden vectors above prove the same stability in-suite.
 
 ## Project layout
 
@@ -646,4 +707,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `tests/StreamScribe.Tests` — xUnit suite, including golden vectors, differential tests and the model fuzzer.
 - `benchmarks/StreamScribe.Benchmarks` — BenchmarkDotNet harnesses.
 - `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path.
+- `samples/Compat230` — published-2.3.0 golden-bytes compatibility check (see its README).
+- `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
+- `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.

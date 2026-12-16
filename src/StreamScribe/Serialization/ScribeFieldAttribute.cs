@@ -114,21 +114,26 @@ public sealed class ScribeFieldAttribute : Attribute
     public int BitWidth { get; set; }
 
     /// <summary>
-    /// Gets or sets the name of an earlier <c>bool</c> member gating this member's
-    /// presence on the wire. When the referenced member is <c>false</c>, this member
-    /// is skipped entirely (no bytes are written); on read it keeps its default value
-    /// (<c>null</c> for nested reference types). Useful for protocol blocks that only
-    /// exist when a flag is set.
+    /// Gates this member's presence on the wire with a condition over an earlier
+    /// member: <c>When = "HasAddress"</c> (a <c>bool</c> that must be <c>true</c>),
+    /// <c>When = "Mode == Fast"</c> or <c>When = "Count != 0"</c>. When the condition
+    /// is not satisfied this member is skipped entirely (no bytes are written); on
+    /// read it keeps its default value (<c>null</c> for nested reference types).
+    /// Useful for protocol blocks that only exist for a mode or flag value.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The condition member must be a <c>bool</c> with a strictly lower
-    /// <see cref="Order"/> value (so it is always decoded before this member) and
-    /// must itself always be present (not <see cref="Optional"/>). Conditions chain:
-    /// a condition member may itself be conditional. A conditional member cannot be
-    /// a bit field, cannot be <see cref="Optional"/>, and cannot serve as a
-    /// <see cref="CountFrom"/> source; its <see cref="CountFrom"/> source, if any,
-    /// must be unconditional.
+    /// Grammar: <c>Member</c>, <c>Member == literal</c> or <c>Member != literal</c>.
+    /// The referenced member must have a strictly lower <see cref="Order"/> value
+    /// (so it is always decoded before this member), must itself always be present
+    /// (not <see cref="Optional"/>), and must be a <c>bool</c>, enum or integral
+    /// member. A bare name means <c>true</c> for <c>bool</c> and non-zero for
+    /// enum/integral members. Enum literals may be member names
+    /// (<c>"Mode == Fast"</c>) or numbers; integral literals are decimal or
+    /// <c>0x</c> hexadecimal. Conditions chain: a condition member may itself be
+    /// conditional. A conditional member cannot be a bit field, cannot be
+    /// <see cref="Optional"/>, and cannot serve as a <see cref="CountFrom"/>
+    /// source; its <see cref="CountFrom"/> source, if any, must be unconditional.
     /// </para>
     /// </remarks>
     /// <example>
