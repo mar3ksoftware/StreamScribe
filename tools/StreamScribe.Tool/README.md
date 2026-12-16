@@ -13,8 +13,8 @@ dotnet tool install --global StreamScribe.Tool
 Then run it as `streamscribe`. To pin a version or install locally instead:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 2.4.2
-dotnet tool install streamscribe --tool-path ./tools --version 2.4.2   # local, no --global
+dotnet tool install --global StreamScribe.Tool --version 2.5.0
+dotnet tool install streamscribe --tool-path ./tools --version 2.5.0   # local, no --global
 ```
 
 ## Commands
