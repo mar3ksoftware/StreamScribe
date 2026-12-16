@@ -11,7 +11,8 @@
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.0" />
     <PackageReference Include="MemoryPack" Version="1.22.0" />
-    <PackageReference Include="protobuf-net" Version="3.4.51" />
+    <PackageReference Include="MessagePack" Version="4.1.1" />
+    <PackageReference Include="protobuf-net" Version="3.4.52" />
   </ItemGroup>
 
   <ItemGroup>

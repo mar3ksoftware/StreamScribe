@@ -8,6 +8,6 @@ public static class Program
 {
     public static void Main(string[] args)
     {
-        _ = BenchmarkRunner.Run(typeof(MemoryPartitionerBenchmarks).Assembly);
+        _ = BenchmarkSwitcher.FromAssembly(typeof(MemoryPartitionerBenchmarks).Assembly).Run(args);
     }
 }
