@@ -7,9 +7,27 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>streamscribe</ToolCommandName>
     <PackageId>StreamScribe.Tool</PackageId>
-    <Version>2.4.0</Version>
+    <Version>2.4.2</Version>
     <Description>StreamScribe protocol inspection and baseline checks.</Description>
+    <PackageProjectUrl>https://github.com/mar3ksoftware/StreamScribe</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/mar3ksoftware/StreamScribe</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>streamscribe;serialization;protocol;baseline;cli;text</PackageTags>
+    <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
+    <Copyright>@https://github.com/mar3ksoftware</Copyright>
+    <Authors>Marcin Janczak</Authors>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\LICENSE.txt">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Include="README.md">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/StreamScribe/StreamScribe.csproj" />
   </ItemGroup>

@@ -652,7 +652,7 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 2.4.0
+dotnet tool install --global StreamScribe.Tool --version 2.4.2
 ```
 
 | Command | Behavior |
