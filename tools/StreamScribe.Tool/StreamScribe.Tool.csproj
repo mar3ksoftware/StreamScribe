@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>streamscribe</ToolCommandName>
+    <PackageId>StreamScribe.Tool</PackageId>
+    <Version>2.4.0</Version>
+    <Description>StreamScribe protocol inspection and baseline checks.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/StreamScribe/StreamScribe.csproj" />
+  </ItemGroup>
+</Project>

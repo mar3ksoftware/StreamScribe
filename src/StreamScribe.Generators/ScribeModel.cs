@@ -35,7 +35,19 @@ internal sealed class TypeFacts
     internal bool IsEnum;
     internal string CodecDisplay = "global::System.Int32";
     internal string SelfDisplay = "global::System.Int32";
+    internal ITypeSymbol? SelfSymbol;
     internal TypeFacts? Element;
+}
+
+/// <summary>
+/// Parsed <c>When</c> condition: "Member", "Member == literal" or
+/// "Member != literal" (Op 0 = bare, 1 = ==, 2 = !=).
+/// </summary>
+internal sealed class WhenSyntax
+{
+    internal string Name = string.Empty;
+    internal int Op;
+    internal string? Literal;
 }
 
 /// <summary>
@@ -377,6 +389,7 @@ internal static class ScribeModel
         }
 
         facts.SelfDisplay = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        facts.SelfSymbol = type;
 
         if (type.SpecialType == SpecialType.System_String)
         {
@@ -480,6 +493,7 @@ internal static class ScribeModel
                 Kind = ScribeKind.String,
                 SelfDisplay = element.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 CodecDisplay = element.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                SelfSymbol = element,
             };
         }
 
@@ -492,13 +506,14 @@ internal static class ScribeModel
                 SelfDisplay = element.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                 CodecDisplay = enumType.EnumUnderlyingType?.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
                     ?? element.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                SelfSymbol = element,
             };
         }
 
         if (IsSupportedPrimitive(element))
         {
             var display = element.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            return new TypeFacts { Kind = ScribeKind.Primitive, SelfDisplay = display, CodecDisplay = display };
+            return new TypeFacts { Kind = ScribeKind.Primitive, SelfDisplay = display, CodecDisplay = display, SelfSymbol = element };
         }
 
         if ((element.TypeKind == TypeKind.Class || element.TypeKind == TypeKind.Struct) &&
@@ -507,10 +522,91 @@ internal static class ScribeModel
             !nested.IsAbstract && !nested.IsGenericType)
         {
             var display = element.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            return new TypeFacts { Kind = ScribeKind.Nested, SelfDisplay = display, CodecDisplay = display };
+            return new TypeFacts { Kind = ScribeKind.Nested, SelfDisplay = display, CodecDisplay = display, SelfSymbol = element };
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Parses a <c>When</c> condition string ("Member", "Member == literal",
+    /// "Member != literal"). Returns null for malformed text.
+    /// </summary>
+    internal static WhenSyntax? ParseWhenSyntax(string raw)
+    {
+        var text = raw.Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        var eq = text.IndexOf("==", System.StringComparison.Ordinal);
+        var ne = text.IndexOf("!=", System.StringComparison.Ordinal);
+        if (eq >= 0 && ne >= 0)
+        {
+            return null;
+        }
+
+        var syntax = new WhenSyntax();
+        string name;
+        if (eq >= 0 || ne >= 0)
+        {
+            var at = eq >= 0 ? eq : ne;
+            syntax.Op = eq >= 0 ? 1 : 2;
+            name = text.Substring(0, at).Trim();
+            var rhs = text.Substring(at + 2).Trim();
+            if (rhs.Length == 0 || rhs.IndexOfAny(new[] { ' ', '\t' }) >= 0)
+            {
+                return null;
+            }
+
+            syntax.Literal = rhs;
+        }
+        else
+        {
+            name = text;
+        }
+
+        if (name.Length == 0 || name.IndexOfAny(new[] { ' ', '\t', '.', '=', '!' }) >= 0)
+        {
+            return null;
+        }
+
+        syntax.Name = name;
+        return syntax;
+    }
+
+    /// <summary>
+    /// Parses a <c>When</c> integer literal (decimal or 0x hex) into canonical
+    /// decimal text for emission and comparison.
+    /// </summary>
+    internal static bool TryParseWhenInteger(string text, out string canonical)
+    {
+        canonical = string.Empty;
+        if (text.StartsWith("0x", System.StringComparison.OrdinalIgnoreCase))
+        {
+            if (!ulong.TryParse(text.Substring(2), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var hex))
+            {
+                return false;
+            }
+
+            canonical = hex.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (long.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var signed))
+        {
+            canonical = signed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        if (ulong.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var unsigned))
+        {
+            canonical = unsigned.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return true;
+        }
+
+        return false;
     }
 
     internal static string? EndianName(int value)

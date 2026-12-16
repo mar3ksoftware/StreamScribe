@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.4.0
+
+- Pipelines: `ScribePipeFraming.WriteMessageAsync` / `ReadMessageAsync` /
+  `ReadMessagesAsync` over `PipeWriter`/`PipeReader` — byte-identical frames to
+  `ScribeFraming` (4-byte little-endian length + payload), backpressure-aware
+  writes, incremental reads that cannot deadlock past the pause threshold.
+- `ScribeSerializer.SerializeTo<T>(value, IBufferWriter<byte>)` appends ordered
+  wire bytes to any buffer writer (staged: writer untouched on failure).
+- Tagged envelopes: `ScribeTagged.Write` / `ScribeTagged.Read` — opt-in,
+  independently versioned `tag + length + payload` fields as a **distinct**
+  wire contract. The ordered model encoding is unchanged (golden vectors pass
+  unmodified); see `docs/WIRE-SPEC.md` §14.
+- `ScribeDebug.BaselinesMatch(expected, actual)` compares two saved baselines
+  (line order ignored; additions count as differences).
+- New `StreamScribe.Tool` package: the `streamscribe` dotnet tool
+  (`baseline compare`/`verify`, `inspect`, `schema json|ts`).
+- New dependency: `System.IO.Pipelines` 8.0.0 (transitive).
+- Richer `When` conditions: `Member == literal` / `Member != literal` over
+  earlier bool, enum (member names allowed) or integral members, in plan,
+  generator, analyzer (`SS1013`) and layout hash — bare-bool conditions encode
+  identically to before.
+- Faster reflection fallback: compiled expression-tree accessors for member
+  get/set (struct-safe, reflection fallback on any failure); generated code now
+  calls nested generated `ScribeWriteTo`/`ScribeReadFrom` directly when the
+  nested type is generated in the same compilation. Pipeline framing
+  benchmarks added (no perf claims until measured).
+- Reference TypeScript decoder sample (`samples/CrossLanguage/TypeScript`)
+  decoding the G1 golden vector; CI pack-check for the tool package.
+- Includes the 2.3.1 named-converter field-options parity fix below.
+
+## 2.3.1
+
+- Pass declared field options to generated named converters, matching reflection. Regenerate and rebuild consumers that use option-aware named converters; their generated output may change to match the declared options.
+
 ## 2.3.0
 
 ### Protocol toolkit

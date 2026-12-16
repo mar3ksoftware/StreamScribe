@@ -1,6 +1,7 @@
 using StreamScribe.Stream;
 using StreamScribe.Stream.Generic;
 
+using System.Buffers;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Text;
@@ -40,6 +41,19 @@ namespace StreamScribe.Serialization;
 public static class ScribeSerializer
 {
     private static readonly ConcurrentDictionary<Type, ScribeTypePlan> PlanCache = new();
+
+    /// <summary>Appends ordered wire bytes to a caller-owned buffer writer.</summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="value">The value to serialize. Must not be <c>null</c>.</param>
+    /// <param name="destination">The buffer writer to append to.</param>
+    /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <c>null</c>.</exception>
+    /// <remarks>Serialization is staged before the writer is modified; this API is not zero-copy.</remarks>
+    public static void SerializeTo<T>(T value, IBufferWriter<byte> destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        destination.Write(Serialize(value).AsSpan());
+    }
 
     /// <summary>
     /// Serializes a <c>[ScribeSerializable]</c> value into the given stream.
@@ -249,7 +263,7 @@ public static class ScribeSerializer
             return true;
         }
 
-        return plan.Members[member.WhenSourceIndex].GetValue(container) is true;
+        return member.EvaluateWhen(plan.Members[member.WhenSourceIndex].GetValue(container));
     }
 
     private static object ReadPlan(IReadContext stream, ScribeTypePlan plan, ScribeSerializerOptions options, int depth)
@@ -281,18 +295,18 @@ public static class ScribeSerializer
                     break;
                 }
 
-                if (member.WhenSourceIndex >= 0 && values[member.WhenSourceIndex] is not true)
+                if (member.WhenSourceIndex >= 0 && !member.EvaluateWhen(values[member.WhenSourceIndex]))
                 {
                     // Absent conditional members read as the CLR default, even when
                     // a property initializer ran during construction (mirrors the
                     // `default!` branch the source generator emits).
-                    member.SetValue(instance, member.MemberType.IsValueType ? Activator.CreateInstance(member.MemberType) : null);
+                    member.SetValue(ref instance, member.MemberType.IsValueType ? Activator.CreateInstance(member.MemberType) : null);
                     continue;
                 }
 
                 var value = ReadMember(stream, member, values, options, depth);
                 values[i] = value;
-                member.SetValue(instance, value);
+                member.SetValue(ref instance, value);
                 if (member.PadAfter > 0)
                 {
                     stream.SkipBytes(member.PadAfter);
@@ -658,7 +672,7 @@ public static class ScribeSerializer
         {
             var value = DecodeBitField(packed, group.Members[k]);
             values[startIndex + k] = value;
-            group.Members[k].SetValue(instance, value);
+            group.Members[k].SetValue(ref instance, value);
         }
     }
 

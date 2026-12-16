@@ -48,8 +48,8 @@ public sealed class ScribeInlineConverterTests
     {
         ScribeConverters.Register<int>(
             "scribe-test/inline-int",
-            (s, value, field, endian) => ScribeWire.WriteInt32(s, value + 1000, endian, ScribeFormat.Default, "test"),
-            (s, field, endian) => ScribeWire.ReadInt32(s, endian, ScribeFormat.Default) - 1000);
+            (s, value, field, endian) => ScribeWire.WriteInt32(s, value + 1000 * field.Order, endian, ScribeFormat.Default, "test"),
+            (s, field, endian) => ScribeWire.ReadInt32(s, endian, ScribeFormat.Default) - 1000 * field.Order);
         ScribeConverters.Register<string>(
             "scribe-test/inline-string",
             (s, value, field, endian) => ScribeWire.WriteString(s, "#" + (value ?? ""), endian, ScribeLengthPrefix.VarUInt32, 0, ScribeTextEncoding.Utf8, -1, "test"),
@@ -68,7 +68,9 @@ public sealed class ScribeInlineConverterTests
 
         using var stream = StreamBuilder.CreateMutable();
         packet.ScribeWriteTo(stream);
-        Assert.Equal(reflection, stream.ToArraySafe());
+        var generatedBytes = stream.ToArraySafe();
+        Assert.Equal(reflection, generatedBytes);
+        Assert.Equal(9, ScribeSerializer.Deserialize<InlineIntPacket>(generatedBytes).Offset);
 
         using var read = StreamBuilder.CreateImmutable(reflection);
         var generated = InlineIntPacket.ScribeReadFrom(read);

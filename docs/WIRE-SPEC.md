@@ -97,13 +97,17 @@ must be non-null on write.
 
 ## 8. Conditional members (`When`)
 
-`[ScribeField(k, When = "Flag")]` is present iff the earlier `bool` member
-`Flag` decoded to `true`. Absent members occupy zero bytes; on read they are
-reset to the CLR default. Rules: the flag has a
-strictly lower `Order`, is `bool` and unconditional; the dependent member is a
-whole, non-optional member and cannot serve as a `CountFrom` source; its own
-`CountFrom` source, if any, is unconditional. Conditions chain (a flag may
-itself be conditional).
+`[ScribeField(k, When = "Flag")]` is present iff the condition over the earlier
+member holds. Grammar: `Member`, `Member == literal` or `Member != literal`.
+A bare name means `true` for a `bool` member and non-zero for an enum/integral
+member; literals are `true`/`false` for `bool`, enum member names or numbers
+for enums, and decimal/`0x` integers for integral members. Absent members
+occupy zero bytes; on read they are reset to the CLR default. Rules: the
+condition member has a strictly lower `Order`, is bool/enum/integral and
+unconditional; the dependent member is a whole, non-optional member and cannot
+serve as a `CountFrom` source; its own `CountFrom` source, if any, is
+unconditional. Conditions chain (a condition member may itself be conditional).
+Bare-bool conditions encode identically to earlier versions.
 
 ## 9. Polymorphic unions
 
@@ -154,9 +158,32 @@ Record hashes in tests; a change means the wire format changed and the
 protocol version must move. Nested types are covered by name only — hash them
 separately.
 
-## 14. Non-goals (future work)
+## 14. Message framing and tagged envelopes
 
-Conditional shapes beyond a single `bool` flag and cross-language decoders
-are intentionally out of scope for v2. (Discriminated unions shipped in 2.3.)
+Message framing (both `ScribeFraming` over `Stream` and `ScribePipeFraming`
+over pipelines) wraps one model payload per frame: a 4-byte little-endian
+payload length followed by the payload bytes defined in §1–§13. Frame lengths
+are capped at `MaxArrayLength` on read; a clean end of input between frames
+ends a message sequence, while a truncated header or payload throws
+`EndOfStreamException`.
+
+Tagged envelopes (`ScribeTagged`) are a distinct, opt-in contract for fields
+that version independently — they do not reinterpret ordered models. An
+envelope is a repetition of entries, each `tag (UInt32 LE) + length (UInt32 LE)
++ payload` with no enclosing length: the caller's message supplies the
+boundary. Tag 0 is reserved; tags must be positive and strictly increasing
+(writers sort, readers reject violations with `FormatException`). Truncated
+headers and payloads throw `EndOfStreamException`. Readers return borrowed
+payload slices for the tags they asked for and skip (after validating) unknown
+entries, so newer peers can add fields without breaking older readers; which
+tags are required is the caller's policy. The whole message is capped at
+`MaxArrayLength` when serializer options are supplied. Payloads are opaque
+bytes — typically a §1–§13 model encoding per field.
+
+## 15. Non-goals (future work)
+
+Cross-language decoder libraries
+are intentionally out of scope for v2 (a reference TypeScript decoder sample
+lives in `samples/CrossLanguage/TypeScript`). (Discriminated unions shipped in 2.3.)
 The golden vectors and this document are the stability contract such features
 must preserve when they land.

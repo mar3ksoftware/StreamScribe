@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Compatibility check against the published 2.3.0 package. To compare
+       against a local build instead, replace the PackageReference below with
+         <ProjectReference Include="..\..\src\StreamScribe\StreamScribe.csproj" />
+       and re-run; the printed output must be identical. This sample is
+       deliberately NOT part of StreamScribe.sln, so solution builds stay
+       offline-friendly. See README.md in this folder. -->
+  <ItemGroup>
+    <PackageReference Include="StreamScribe" Version="2.3.0" />
+  </ItemGroup>
+
+</Project>

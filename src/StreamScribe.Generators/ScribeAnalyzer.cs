@@ -678,12 +678,20 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
 
             var label = type.ToDisplayString() + "." + entry.Symbol.Name;
             var location = AttrLocation(entry.Attr, entry.Symbol);
+            var parsed = ScribeModel.ParseWhenSyntax(entry.Options.When);
+            if (parsed is null)
+            {
+                Report(context, BadCondition, location,
+                    $"Member '{label}' has malformed condition '{entry.Options.When}'. Use 'Member', 'Member == literal' or 'Member != literal'.");
+                continue;
+            }
+
             Entry? source;
-            if (!byName.TryGetValue(entry.Options.When!, out source) || source is null ||
+            if (!byName.TryGetValue(parsed.Name, out source) || source is null ||
                 SymbolEqualityComparer.Default.Equals(source.Symbol, entry.Symbol))
             {
                 Report(context, BadCondition, location,
-                    $"Member '{label}' names unknown condition member '{entry.Options.When}'. Conditions reference an earlier bool member.");
+                    $"Member '{label}' names unknown condition member '{parsed.Name}'. Conditions reference an earlier bool, enum or integral member.");
                 continue;
             }
 
@@ -694,11 +702,36 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            if (source.MemberType.SpecialType != SpecialType.System_Boolean)
+            var isBool = source.MemberType.SpecialType == SpecialType.System_Boolean;
+            var isEnum = source.MemberType.TypeKind == TypeKind.Enum;
+            var isIntegral = !isEnum && ScribeModel.IsIntegralCodec(source.MemberType);
+            if (!isBool && !isEnum && !isIntegral)
             {
                 Report(context, BadCondition, location,
-                    $"Member '{label}' condition member '{source.Symbol.Name}' must be a bool member.");
+                    $"Member '{label}' condition member '{source.Symbol.Name}' must be a bool, enum or integral member.");
                 continue;
+            }
+
+            if (isBool)
+            {
+                if (parsed.Op != 0 && (parsed.Literal is null || !bool.TryParse(parsed.Literal, out _)))
+                {
+                    Report(context, BadCondition, location,
+                        $"Member '{label}' condition literal '{parsed.Literal}' is not a bool literal for member '{source.Symbol.Name}'.");
+                    continue;
+                }
+            }
+            else
+            {
+                var lit = parsed.Literal ?? "0";
+                var literalOk = (isEnum && HasEnumMember(source.MemberType, lit)) ||
+                                ScribeModel.TryParseWhenInteger(lit, out _);
+                if (!literalOk)
+                {
+                    Report(context, BadCondition, location,
+                        $"Member '{label}' condition literal '{lit}' is not valid for member '{source.Symbol.Name}'.");
+                    continue;
+                }
             }
 
             if (source.Options.Optional)
@@ -736,6 +769,25 @@ public sealed class ScribeAnalyzer : DiagnosticAnalyzer
                     $"Member '{label}' count source '{countSource.Symbol.Name}' is conditional and may be absent. Count sources must be unconditional.");
             }
         }
+    }
+
+    private static bool HasEnumMember(ITypeSymbol enumType, string name)
+    {
+        if (enumType is not INamedTypeSymbol named)
+        {
+            return false;
+        }
+
+        foreach (var m in named.GetMembers())
+        {
+            if (m is IFieldSymbol { IsStatic: true } field &&
+                string.Equals(field.Name, name, System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void CheckBitMember(SymbolAnalysisContext context, INamedTypeSymbol type, Entry entry)

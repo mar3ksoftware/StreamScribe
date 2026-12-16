@@ -535,7 +535,7 @@ public sealed class ScribeModelFuzzTests
     }
 
     [Fact]
-    public void When_On_Non_Bool_Throws()
+    public void When_On_Non_Bool_Uses_Nonzero()
     {
         Type type;
         lock (BuildLock)
@@ -554,7 +554,24 @@ public sealed class ScribeModelFuzzTests
             type = builder.CreateType()!;
         }
 
-        Assert.Throws<ScribeSerializationException>(() => ReflectionSerialize(Activator.CreateInstance(type)!));
+        // Bare non-bool When is valid (2.4.0): the member is present when the
+        // integral source is non-zero and absent (CLR default) when it is 0.
+        var flag = type.GetField("Flag")!;
+        var value = type.GetField("Value")!;
+
+        var absent = Activator.CreateInstance(type)!;
+        flag.SetValue(absent, 0);
+        value.SetValue(absent, 123);
+        var absentBack = ReflectionDeserialize(type, ReflectionSerialize(absent));
+        Assert.Equal(0, flag.GetValue(absentBack));
+        Assert.Equal(0, value.GetValue(absentBack));
+
+        var present = Activator.CreateInstance(type)!;
+        flag.SetValue(present, 2);
+        value.SetValue(present, 123);
+        var presentBack = ReflectionDeserialize(type, ReflectionSerialize(present));
+        Assert.Equal(2, flag.GetValue(presentBack));
+        Assert.Equal(123, value.GetValue(presentBack));
     }
 
     [Fact]
