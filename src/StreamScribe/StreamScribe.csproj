@@ -26,7 +26,7 @@
     <NuGetAudit>true</NuGetAudit>
     <IsPackable>true</IsPackable>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <Version>2.5.0</Version>
+    <Version>2.5.2</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -36,16 +36,21 @@
 
   <!-- Roslyn source generator + analyzer. Runs at compile time for this repo and
        for consumers built from source; ReferenceOutputAssembly=false keeps it out
-       of the runtime closure. The PackTarget below ships the component under
-       analyzers/dotnet/cs so NuGet consumers get generation + diagnostics too. -->
+       of the runtime closure. The None item below ships the component under
+       analyzers/dotnet/cs so NuGet consumers get generation + diagnostics too.
+       NOTE: the item is declared at evaluation time on purpose. Adding it from a
+       BeforeTargets="GenerateNuspec" target was not collected during pack, which
+       is how 2.5.0/2.5.1 shipped without the generator. The target below builds
+       the generator and fails the pack if its DLL is still missing. -->
   <ItemGroup>
     <ProjectReference Include="..\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
+    <None Include="..\StreamScribe.Generators\bin\$(Configuration)\netstandard2.0\StreamScribe.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Link="StreamScribe.Generators.dll" Visible="false" />
   </ItemGroup>
 
-  <Target Name="PackScribeGenerator" BeforeTargets="GenerateNuspec" DependsOnTargets="Build">
-    <ItemGroup>
-      <None Include="..\StreamScribe.Generators\bin\$(Configuration)\netstandard2.0\StreamScribe.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    </ItemGroup>
+  <Target Name="PackScribeGenerator" BeforeTargets="GenerateNuspec;Pack">
+    <MSBuild Projects="..\StreamScribe.Generators\StreamScribe.Generators.csproj" Targets="Build" Properties="Configuration=$(Configuration)" />
+    <Error Condition="!Exists('..\StreamScribe.Generators\bin\$(Configuration)\netstandard2.0\StreamScribe.Generators.dll')"
+           Text="StreamScribe.Generators.dll not found under ..\StreamScribe.Generators\bin\$(Configuration)\netstandard2.0\ after building the Generators project. Refusing to pack StreamScribe without analyzers/dotnet/cs/StreamScribe.Generators.dll." />
   </Target>
 
   <ItemGroup>

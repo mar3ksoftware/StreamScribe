@@ -46,7 +46,7 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 2.5.0
+dotnet add package StreamScribe --version 2.5.2
 ```
 
 ## Quick start
@@ -659,7 +659,7 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 2.5.0
+dotnet tool install --global StreamScribe.Tool --version 2.5.2
 ```
 
 | Command | Behavior |

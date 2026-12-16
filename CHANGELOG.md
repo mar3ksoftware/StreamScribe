@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.2
+
+- Packaging fix, again: the 2.5.0 and first 2.5.1 `StreamScribe` packages were produced without the Roslyn source generator (`analyzers/dotnet/cs/StreamScribe.Generators.dll`). The analyzer file was added to the package from a `BeforeTargets="GenerateNuspec"` target, which pack did not collect in this flow; it is now declared at evaluation time, and packing fails loudly if the generator DLL is missing. No code or wire-format changes versus 2.5.0/2.5.1.
+
+## 2.5.1
+
+- Packaging fix: the 2.5.0 `StreamScribe` package was published without the Roslyn source generator (`analyzers/dotnet/cs/StreamScribe.Generators.dll`), so consumers silently fell back to the reflection backend with no generation or diagnostics. 2.5.1 packs the analyzer again, and packing the library now fails loudly if the generator DLL is missing instead of shipping without it. No code or wire-format changes versus 2.5.0 — serialized data is fully compatible.
+- README: note that 3.0 performance work is underway; the wire format remains compatible.
+
 ## 2.5.0
 
 - `ScribeLz4Converter`: built-in LZ4 block compression for `byte[]` members (`VarUInt32` original/compressed lengths + a raw LZ4 block), capped at the default `MaxArrayLength` like the Brotli converter. The block codec is implemented in-library, so no new package dependency; output interoperates with any standard LZ4 decoder.

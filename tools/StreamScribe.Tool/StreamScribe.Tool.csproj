@@ -7,7 +7,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>streamscribe</ToolCommandName>
     <PackageId>StreamScribe.Tool</PackageId>
-    <Version>2.5.0</Version>
+    <Version>2.5.2</Version>
     <Description>StreamScribe protocol inspection and baseline checks.</Description>
     <PackageProjectUrl>https://github.com/mar3ksoftware/StreamScribe</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
