@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0
+
+- `ScribeLz4Converter`: built-in LZ4 block compression for `byte[]` members (`VarUInt32` original/compressed lengths + a raw LZ4 block), capped at the default `MaxArrayLength` like the Brotli converter. The block codec is implemented in-library, so no new package dependency; output interoperates with any standard LZ4 decoder.
+- Tagged envelopes: reserved tags. The `ScribeTagged.Write`/`Read` overloads taking `reservedTags` refuse to write retired tags (before emitting any bytes) and reject a tag that is both known and reserved; reserved tags found in a message are skipped like unknown tags, so older peers keep working.
+
 ## 2.4.0
 
 - Pipelines: `ScribePipeFraming.WriteMessageAsync` / `ReadMessageAsync` /

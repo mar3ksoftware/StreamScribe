@@ -2,6 +2,8 @@
 
 StreamScribe is a .NET binary I/O toolkit: zero-copy streams with explicit endianness, plus an attribute-driven serializer that turns annotated classes and structs into compact binary protocols — with a Roslyn source generator for trim-safe, allocation-lean code paths.
 
+> **Work in progress:** version 3.0 is currently under development, focused on performance improvements through span-first serialization paths. The wire format remains compatible — data serialized with 2.x can be read by 3.0 and vice versa.
+
 Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGRATION-v2.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
@@ -44,7 +46,7 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 2.4.0
+dotnet add package StreamScribe --version 2.5.0
 ```
 
 ## Quick start
@@ -436,6 +438,8 @@ public byte[] Snapshot { get; set; } = [];
 
 Both the compressed length and the decompressed output are capped at `ScribeSerializerOptions.Default.MaxArrayLength`, so hostile inputs throw instead of exhausting memory. Note this is the process-wide default, not per-call options — converters never see the call's options instance.
 
+For fast decompression, `ScribeLz4Converter` stores the same kind of member as a raw LZ4 block behind `VarUInt32` original-length and compressed-length prefixes (`[ScribeConverter(typeof(ScribeLz4Converter))]`). Prefer Brotli when size dominates; prefer LZ4 when decode speed matters more. The codec is implemented in-library (no extra dependency) and its output is a standard LZ4 block; the same `MaxArrayLength` caps apply to both declared lengths.
+
 ### Serializing and deserializing
 
 ```csharp
@@ -504,6 +508,8 @@ var headerCopy = ScribeSerializer.Deserialize<Header>(known[1]);
 ```
 
 Readers get borrowed slices for the requested tags only, must check required tags themselves, and get `FormatException` for out-of-order tags and `EndOfStreamException` for truncated entries. Byte-level details: `docs/WIRE-SPEC.md` §14.
+
+Tags retired from earlier protocol versions can be declared **reserved**: the `reservedTags` overloads of `ScribeTagged.Write`/`Read` refuse to write them (tag reuse becomes an `ArgumentException` before any bytes are emitted) and reject a tag that is both known and reserved. Reserved tags found in a message are skipped like unknown ones, so peers still running the older version keep working.
 
 ### Safety limits
 
@@ -653,7 +659,7 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 2.4.2
+dotnet tool install --global StreamScribe.Tool --version 2.5.0
 ```
 
 | Command | Behavior |

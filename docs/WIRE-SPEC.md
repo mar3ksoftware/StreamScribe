@@ -140,6 +140,16 @@ converters (`[ScribeConverter("name")]`, lambdas from `ScribeConverters.Register
 are indistinguishable on the wire: the layout hash records the converter type
 name or `named:<name>`, so swapping either changes the hash.
 
+Two built-in `byte[]` compression converters exist. `ScribeBrotliConverter`
+stores a Brotli stream behind a `VarUInt32` compressed-length prefix (the
+stream is self-terminating). `ScribeLz4Converter` stores a raw LZ4 block
+behind two `VarUInt32` prefixes — original length, then compressed length —
+because LZ4 blocks do not embed the decompressed size; an empty payload is
+two zero prefixes and no block bytes. Both cap every declared length at the
+§12 `MaxArrayLength` default, and the LZ4 decoder bounds-checks each literal
+run, match offset and output position, throwing
+`ScribeSerializationException` on any violation.
+
 ## 12. Limits and errors
 
 Deserialization is bounded by `ScribeSerializerOptions` (`MaxArrayLength`
@@ -178,7 +188,11 @@ payload slices for the tags they asked for and skip (after validating) unknown
 entries, so newer peers can add fields without breaking older readers; which
 tags are required is the caller's policy. The whole message is capped at
 `MaxArrayLength` when serializer options are supplied. Payloads are opaque
-bytes — typically a §1–§13 model encoding per field.
+bytes — typically a §1–§13 model encoding per field. Reserved (retired) tags
+can be declared through the `reservedTags` overloads: writers refuse them
+with `ArgumentException` before emitting any bytes, a tag that is both known
+and reserved is a caller error (`ArgumentException`), and reserved tags
+present in a message are skipped exactly like unknown entries.
 
 ## 15. Non-goals (future work)
 

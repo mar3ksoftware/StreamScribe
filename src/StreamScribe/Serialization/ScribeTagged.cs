@@ -11,12 +11,40 @@ public static class ScribeTagged
     /// <remarks>Tags and lengths are unsigned 32-bit little-endian integers. The enclosing message supplies the boundary.</remarks>
     public static void Write(IBufferWriter<byte> destination, IReadOnlyDictionary<uint, ReadOnlyMemory<byte>> fields)
     {
+        WriteCore(destination, fields, reservedTags: null);
+    }
+
+    /// <summary>Writes tagged fields like <see cref="Write(IBufferWriter{byte}, IReadOnlyDictionary{uint, ReadOnlyMemory{byte}})"/>, refusing any retired (reserved) tag.</summary>
+    /// <remarks>Reserved tags name fields removed from earlier protocol versions. Passing them here turns "tag reused by mistake" into an <see cref="ArgumentException"/> at write time instead of a silent wire collision with peers that still honour the old meaning.</remarks>
+    /// <param name="destination">The buffer writer to append to.</param>
+    /// <param name="fields">The tagged payloads to write.</param>
+    /// <param name="reservedTags">Retired tags that must not appear in <paramref name="fields"/>.</param>
+    /// <exception cref="ArgumentException">A field uses tag zero or a reserved tag.</exception>
+    public static void Write(IBufferWriter<byte> destination, IReadOnlyDictionary<uint, ReadOnlyMemory<byte>> fields, IReadOnlySet<uint> reservedTags)
+    {
+        ArgumentNullException.ThrowIfNull(reservedTags);
+        WriteCore(destination, fields, reservedTags);
+    }
+
+    private static void WriteCore(IBufferWriter<byte> destination, IReadOnlyDictionary<uint, ReadOnlyMemory<byte>> fields, IReadOnlySet<uint>? reservedTags)
+    {
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(fields);
         var ordered = fields.OrderBy(field => field.Key).ToArray();
         if (ordered.Length != 0 && ordered[0].Key == 0)
         {
             throw new ArgumentException("Tag zero is reserved.", nameof(fields));
+        }
+
+        if (reservedTags is not null)
+        {
+            foreach (var (tag, _) in ordered)
+            {
+                if (reservedTags.Contains(tag))
+                {
+                    throw new ArgumentException($"Tag {tag} is reserved and must not be written.", nameof(fields));
+                }
+            }
         }
 
         foreach (var (tag, payload) in ordered)
@@ -34,7 +62,33 @@ public static class ScribeTagged
     public static IReadOnlyDictionary<uint, ReadOnlyMemory<byte>> Read(ReadOnlyMemory<byte> message,
         IReadOnlySet<uint> knownTags, ScribeSerializerOptions? options = null)
     {
+        return ReadCore(message, knownTags, reservedTags: null, options);
+    }
+
+    /// <summary>Reads tagged fields like <see cref="Read(ReadOnlyMemory{byte}, IReadOnlySet{uint}, ScribeSerializerOptions)"/>, with an explicit retired-tag set.</summary>
+    /// <remarks>Reserved tags found in a message are skipped exactly like unknown tags, so peers running an older protocol that still writes them keep working. The reservation is enforced where it can be: the two sets must not overlap, and <see cref="Write(IBufferWriter{byte}, IReadOnlyDictionary{uint, ReadOnlyMemory{byte}}, IReadOnlySet{uint})"/> refuses to emit reserved tags at all.</remarks>
+    /// <param name="message">The complete tagged message.</param>
+    /// <param name="knownTags">Tags whose payloads are returned.</param>
+    /// <param name="reservedTags">Retired tags; must be disjoint from <paramref name="knownTags"/>.</param>
+    /// <param name="options">Safety limits, defaults when <c>null</c>.</param>
+    /// <returns>Borrowed payload slices for the known tags present.</returns>
+    /// <exception cref="ArgumentException">A tag is both known and reserved.</exception>
+    public static IReadOnlyDictionary<uint, ReadOnlyMemory<byte>> Read(ReadOnlyMemory<byte> message,
+        IReadOnlySet<uint> knownTags, IReadOnlySet<uint> reservedTags, ScribeSerializerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(reservedTags);
+        return ReadCore(message, knownTags, reservedTags, options);
+    }
+
+    private static IReadOnlyDictionary<uint, ReadOnlyMemory<byte>> ReadCore(ReadOnlyMemory<byte> message,
+        IReadOnlySet<uint> knownTags, IReadOnlySet<uint>? reservedTags, ScribeSerializerOptions? options)
+    {
         ArgumentNullException.ThrowIfNull(knownTags);
+        if (reservedTags is not null && knownTags.Overlaps(reservedTags))
+        {
+            throw new ArgumentException("A tag cannot be both known and reserved.", nameof(knownTags));
+        }
+
         var limits = options ?? ScribeSerializerOptions.Default;
         if (message.Length > limits.MaxArrayLength)
         {
