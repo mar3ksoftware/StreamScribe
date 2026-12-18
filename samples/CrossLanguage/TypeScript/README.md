@@ -22,6 +22,8 @@ npx tsx samples/CrossLanguage/TypeScript/goldenDemo.ts
 # TS DECODER OK
 ```
 
-This sample is a reference for implementers, not a shipped decoder library:
-full cross-language libraries remain future work (WIRE-SPEC §15), gated on
-the stability contract of the golden vectors.
+This sample is a reference for implementers: a full schema-driven TypeScript
+library now ships in its own repository,
+[StreamScribe-TypeScript](https://github.com/mar3ksoftware/StreamScribe-TypeScript)
+(same wire format, verified against the golden vectors). The golden vectors
+and `docs/WIRE-SPEC.md` remain the stability contract such ports must preserve.

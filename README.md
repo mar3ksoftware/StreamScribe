@@ -2,9 +2,7 @@
 
 StreamScribe is a .NET binary I/O toolkit: zero-copy streams with explicit endianness, plus an attribute-driven serializer that turns annotated classes and structs into compact binary protocols — with a Roslyn source generator for trim-safe, allocation-lean code paths.
 
-> **Work in progress:** version 3.0 is currently under development, focused on performance improvements through span-first serialization paths. The wire format remains compatible — data serialized with 2.x can be read by 3.0 and vice versa.
-
-Targets `net9.0;net10.0;net11.0`. If you come from v1, see [MIGRATION-v2.md](MIGRATION-v2.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
+Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data serialized with 2.x can be read by 3.0 and vice versa. If you come from v1, see [MIGRATION-v2.md](MIGRATION-v2.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
 
@@ -716,6 +714,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path.
 - `samples/Compat230` — published-2.3.0 golden-bytes compatibility check (see its README).
 - `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
+- `typescript` is not in this repo: the TypeScript port lives in its own repository, [StreamScribe-TypeScript](https://github.com/mar3ksoftware/StreamScribe-TypeScript) (`@mar3ksoftware/streamscribe` on npm), byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors).
 - `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.
 

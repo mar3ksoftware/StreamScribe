@@ -196,8 +196,10 @@ present in a message are skipped exactly like unknown entries.
 
 ## 15. Non-goals (future work)
 
-Cross-language decoder libraries
-are intentionally out of scope for v2 (a reference TypeScript decoder sample
-lives in `samples/CrossLanguage/TypeScript`). (Discriminated unions shipped in 2.3.)
-The golden vectors and this document are the stability contract such features
-must preserve when they land.
+Cross-language libraries: each language port is its own library and
+repository — TypeScript: [StreamScribe-TypeScript](https://github.com/mar3ksoftware/StreamScribe-TypeScript)
+(npm `@mar3ksoftware/streamscribe`, 3.0); Python is planned next as its own
+repo. This repo remains the source of truth for the format (this document +
+the golden vectors); ports copy the vectors as fixtures and must never
+change the format independently. (A minimal hand-written decoder sample
+also lives in `samples/CrossLanguage/TypeScript`.)
