@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.IO.Pipelines;
 using StreamScribe.Serialization;
+using StreamScribe.Stream.Generic;
 
 namespace StreamScribe.Tests.Serialization;
 
@@ -74,6 +75,21 @@ public sealed class ScribePipeTaggedTests
 
         Assert.Equal(9, back.Id);
         Assert.Equal("nine", back.Text);
+    }
+
+    [Fact]
+    public async Task Pipe_U16BigEndian_Roundtrip()
+    {
+        var framing = new ScribeFramingOptions { LengthPrefix = ScribeFrameLengthPrefix.U16, Endian = Endian.Big };
+        var pipe = new Pipe();
+        await ScribePipeFraming.WriteMessageAsync(pipe.Writer, new PipePacket { Id = 4, Text = "pipe" }, framing);
+        await pipe.Writer.CompleteAsync();
+
+        var back = await ScribePipeFraming.ReadMessageAsync<PipePacket>(pipe.Reader, null, framing);
+        pipe.Reader.Complete();
+
+        Assert.Equal(4, back.Id);
+        Assert.Equal("pipe", back.Text);
     }
 
     [Fact]

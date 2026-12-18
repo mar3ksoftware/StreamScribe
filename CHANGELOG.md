@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.0
+
+- Framing: configurable frame length prefix. A new `ScribeFramingOptions`
+  (`LengthPrefix` = `U8`/`U16`/`U32`, plus `Endian` for the multi-byte widths)
+  can be passed to the `ScribeFraming` and `ScribePipeFraming` write/read
+  overloads that take one, so frames embed in byte-oriented transports whose
+  length fields are 1 or 2 bytes. The default remains 4-byte little-endian:
+  default frames are byte-identical to earlier releases (the `G4_Framing`
+  golden vector is unchanged) and the model encoding inside a frame does not
+  change. Writers throw `ScribeSerializationException` when a payload exceeds
+  the selected prefix's maximum (255 / 65,535 bytes) instead of truncating.
+
 ## 3.0.0
 
 - Span-first fast paths: `Serialize`, `SerializeTo`, `Deserialize(byte[])` and

@@ -11,9 +11,9 @@ public static partial class ScribeExtensions
     /// <returns>The read value.</returns>
     public static short ReadInt16Native(this IReadContext s) => s.ReadInt16(HostEndian);
 
-    // <summary>Read/write a primitive in the host byte order.</summary>
-    // <param name="s">The read context.</param>
-    // <returns>The read value.</returns>
+    /// <summary>Read/write a primitive in the host byte order.</summary>
+    /// <param name="s">The read context.</param>
+    /// <returns>The read value.</returns>
     public static ushort ReadUInt16Native(this IReadContext s) => s.ReadUInt16(HostEndian);
 
     /// <summary>Read/write a primitive in the host byte order.</summary>

@@ -171,8 +171,15 @@ separately.
 ## 14. Message framing and tagged envelopes
 
 Message framing (both `ScribeFraming` over `Stream` and `ScribePipeFraming`
-over pipelines) wraps one model payload per frame: a 4-byte little-endian
-payload length followed by the payload bytes defined in §1–§13. Frame lengths
+over pipelines) wraps one model payload per frame: a payload-length prefix
+followed by the payload bytes defined in §1–§13. The default prefix is a
+4-byte little-endian length (the format frozen by `G4_Framing.bin`);
+`ScribeFramingOptions` selects a 1-byte (`U8`, max 255), 2-byte (`U16`, max
+65,535) or 4-byte (`U32`) length and, for `U16`/`U32`, the byte order
+(little-endian by default) — for transports whose frames carry narrower
+length fields. The model encoding inside the frame is unchanged in all
+modes. Writers throw `ScribeSerializationException` when a payload exceeds
+the selected prefix's maximum. Frame lengths
 are capped at `MaxArrayLength` on read; a clean end of input between frames
 ends a message sequence, while a truncated header or payload throws
 `EndOfStreamException`.

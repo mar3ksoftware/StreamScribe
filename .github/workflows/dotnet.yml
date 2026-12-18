@@ -12,14 +12,132 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     - name: Setup .NET
-      uses: actions/setup-dotnet@v3
+      uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 6.0.x
+        dotnet-version: '11.0.x'
     - name: Restore dependencies
       run: dotnet restore
     - name: Build
-      run: dotnet build --no-restore
+      run: dotnet build --no-restore -c Release
     - name: Test
-      run: dotnet test --no-build --verbosity normal
+      run: dotnet test --no-build -c Release --verbosity normal
+
+  pack-verify:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - name: Pack
+      run: dotnet pack src/StreamScribe/StreamScribe.csproj -c Release -o artifacts
+    - name: Verify analyzer payload in the nupkg
+      shell: pwsh
+      run: |
+        $pkg = Get-ChildItem artifacts/*.nupkg | Select-Object -First 1
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+        try {
+          $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+        } finally {
+          $zip.Dispose()
+        }
+        if (-not ($entries -contains 'analyzers/dotnet/cs/StreamScribe.Generators.dll')) {
+          throw 'Missing analyzers/dotnet/cs/StreamScribe.Generators.dll in ' + $pkg.Name
+        }
+        if (-not (@($entries | Where-Object { $_ -like 'lib/net10.0/*' }).Count -ge 1) {
+          throw 'Missing lib/net10.0 payload in ' + $pkg.Name
+        }
+        if (-not (@($entries | Where-Object { $_ -like 'lib/net11.0/*' }).Count -ge 1) {
+          throw 'Missing lib/net11.0 payload in ' + $pkg.Name
+        }
+        Write-Host "OK: $($pkg.Name) carries the generator and the target libs."
+
+  trim-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - name: Publish trimmed
+      run: dotnet publish samples/TrimSmoke/TrimSmoke.csproj -c Release -p:PublishTrimmed=true -o trimout
+    - name: Run
+      run: ./trimout/TrimSmoke
+
+  tool-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - name: Publish tool
+      run: dotnet publish tools/StreamScribe.Tool/StreamScribe.Tool.csproj -c Release -f net10.0 -o toolout
+    - name: baseline compare smoke
+      shell: pwsh
+      run: |
+        Set-Content -Path old.txt -Value "Example.Doc.Title: 0`nExample.Doc.Level: 1" -NoNewline
+        Set-Content -Path new.txt -Value "Example.Doc.Level: 1`nExample.Doc.Title: 0" -NoNewline
+        ./toolout/StreamScribe.Tool baseline compare old.txt new.txt
+        if ($LASTEXITCODE -ne 0) { throw 'Identical (reordered) baselines must compare equal' }
+        Set-Content -Path new.txt -Value "Example.Doc.Title: 7`nExample.Doc.Level: 1" -NoNewline
+        ./toolout/StreamScribe.Tool baseline compare old.txt new.txt
+        if ($LASTEXITCODE -ne 1) { throw 'Changed baseline must exit 1' }
+
+  aot-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - name: Publish NativeAOT
+      run: dotnet publish samples/TrimSmoke/TrimSmoke.csproj -c Release -p:PublishAot=true -o aotout
+    - name: Run
+      run: ./aotout/TrimSmoke
+
+  tool-pack-verify:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - name: Pack tool
+      run: dotnet pack tools/StreamScribe.Tool/StreamScribe.Tool.csproj -c Release -o artifacts-tool
+    - name: Verify tool payload in the nupkg
+      shell: pwsh
+      run: |
+        $pkg = Get-ChildItem artifacts-tool/*.nupkg | Select-Object -First 1
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+        try {
+          $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+        } finally {
+          $zip.Dispose()
+        }
+        if (-not (@($entries | Where-Object { $_ -like 'tools/*/any/StreamScribe.Tool.dll' }).Count -ge 1)) {
+          throw 'Missing tools/*/any/StreamScribe.Tool.dll in ' + $pkg.Name
+        }
+        if (-not (@($entries | Where-Object { $_ -like 'tools/*/any/StreamScribe.dll' }).Count -ge 1)) {
+          throw 'Missing tools/*/any/StreamScribe.dll in ' + $pkg.Name
+        }
+        Write-Host "OK: $($pkg.Name) carries the tool and the library."

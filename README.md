@@ -50,7 +50,7 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 3.0.0
+dotnet add package StreamScribe --version 3.1.0
 ```
 
 ## Ports in other languages
@@ -65,6 +65,7 @@ the same frozen golden vectors:
 |---|---|---|---|
 | TypeScript | `@mar3ksoftware/streamscribe` (npm) | `npm install @mar3ksoftware/streamscribe` | [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) |
 | Python | `streamscribe` (PyPI) | `pip install streamscribe` | [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) |
+| Go | `github.com/mar3ksoftware/streamscribe-go/v3` (module) | `go get github.com/mar3ksoftware/streamscribe-go/v3` | [streamscribe-go](https://github.com/mar3ksoftware/streamscribe-go) |
 
 - **TypeScript** — zero runtime dependencies; Node ≥ 18 and Bun ≥ 1.1 (the `bun` export
   condition resolves to the TypeScript sources directly). Full parity with this implementation,
@@ -74,6 +75,12 @@ the same frozen golden vectors:
   (`pip install "streamscribe[brotli]"`) enabling the Brotli converter. Models are data
   definitions (`define_model`) or `@scribe_model` dataclasses; all six .NET layout-hash
   goldens and the G1–G8 wire vectors reproduce byte-identically.
+- **Go** — zero required dependencies; Go ≥ 1.21. Both backends are supported: schema
+  models as data (`DefineModel`/`SerializeModel`/`DeserializeModel`) and reflection models
+  via `scribe:"..."` struct tags (`Serialize`/`Deserialize[T]`), with byte-identical output
+  in both directions. Brotli needs an external codec (the standard library has none);
+  LZ4 is pure Go. All six .NET layout-hash goldens and the G1–G8 wire vectors reproduce
+  byte-identically.
 
 ## Quick start
 
@@ -496,9 +503,11 @@ await foreach (var incoming in ScribeFraming.ReadMessagesAsync<TelemetryPacket>(
 }
 ```
 
+The 4-byte length prefix is configurable for byte-oriented transports whose frames carry 1- or 2-byte length fields (serial links, fieldbus/gateway protocols, constrained wireless frames): pass a `ScribeFramingOptions` (`LengthPrefix` = `U8`/`U16`/`U32`, plus `Endian` for the multi-byte widths) to the `WriteMessageAsync`/`ReadMessageAsync`/`ReadMessagesAsync` overloads that take one. The default remains 4-byte little-endian — byte-identical frames — and writers throw `ScribeSerializationException` when a payload exceeds the selected prefix's maximum instead of truncating the length. The model bytes inside the frame do not change.
+
 ### Pipelines and buffer writers
 
-`ScribePipeFraming` speaks the identical frames (4-byte little-endian length + payload) over `System.IO.Pipelines`, so pipe and stream peers share one protocol. Writing flushes and honors backpressure without completing the writer; reading uses incremental reads, so frames larger than the pipe pause threshold cannot deadlock:
+`ScribePipeFraming` speaks the identical frames (4-byte little-endian length + payload by default; the same `ScribeFramingOptions` length-prefix choices apply) over `System.IO.Pipelines`, so pipe and stream peers share one protocol. Writing flushes and honors backpressure without completing the writer; reading uses incremental reads, so frames larger than the pipe pause threshold cannot deadlock:
 
 ```csharp
 using System.IO.Pipelines;
@@ -685,7 +694,7 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 3.0.0
+dotnet tool install --global StreamScribe.Tool --version 3.1.0
 ```
 
 | Command | Behavior |
@@ -742,7 +751,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path.
 - `samples/Compat230` — published-2.3.0 golden-bytes compatibility check (see its README).
 - `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
-- Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm) and the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI) — both byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
+- Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm), the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI), and the Go port in [streamscribe-go](https://github.com/mar3ksoftware/streamscribe-go) (`github.com/mar3ksoftware/streamscribe-go/v3`) — all byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
 - `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.
 
