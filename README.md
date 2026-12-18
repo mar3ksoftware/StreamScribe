@@ -725,43 +725,43 @@ Head-to-head serialization numbers (BenchmarkDotNet, full default job) for equiv
 
 Environment: BenchmarkDotNet v0.15.0 on Linux CachyOS, Intel Core i7-7700HQ @ 2.80GHz (Kaby Lake, 4 physical / 8 logical cores), .NET SDK 11.0.100, .NET 10.0.16 (X64 RyuJIT, AVX2).
 
-> The comparison tables below are from the earlier 3.0.0 run (before the span-first rebuild) and are being refreshed with a corrected harness; the framing table further down already uses post-rebuild numbers.
-
 Scores with 4 elements:
 
 | Method | Mean | Allocated |
 |---|---:|---:|
-| Scribe reflection — serialize | 25.445 µs | 1,288 B |
-| Scribe reflection — deserialize | 19.011 µs | 1,376 B |
-| Scribe generated — serialize | 19.801 µs | 1,128 B |
-| Scribe generated — deserialize | 16.637 µs | 1,128 B |
-| Scribe `SerializeTo` — serialize (`IBufferWriter`) | 27.240 µs | 1,232 B |
-| Scribe `Deserialize(ReadOnlyMemory)` — deserialize | 20.389 µs | 1,376 B |
-| MemoryPack — serialize | 10.355 µs | 800 B |
-| MemoryPack — deserialize | 9.560 µs | 848 B |
-| MessagePack — serialize | 4.437 µs | 776 B |
-| MessagePack — deserialize | 10.619 µs | 848 B |
-| protobuf-net — serialize | 11.261 µs | 1,120 B |
-| protobuf-net — deserialize | 18.078 µs | 1,272 B |
+| Scribe reflection — serialize | 243.0 ns | 168 B |
+| Scribe reflection — deserialize | 270.2 ns | 296 B |
+| Scribe generated — serialize | 161.5 ns | 112 B |
+| Scribe generated — deserialize | 138.5 ns | 160 B |
+| Scribe `SerializeTo` — serialize (`IBufferWriter`) | 226.7 ns | 112 B |
+| Scribe `SerializeToSpan` — serialize (caller span) | 171.2 ns | 104 B |
+| Scribe `Deserialize(ReadOnlyMemory)` — deserialize | 264.8 ns | 296 B |
+| MemoryPack — serialize | 85.1 ns | 64 B |
+| MemoryPack — deserialize | 77.1 ns | 112 B |
+| MessagePack — serialize | 67.0 ns | 40 B |
+| MessagePack — deserialize | 116.7 ns | 112 B |
+| protobuf-net — serialize | 327.9 ns | 384 B |
+| protobuf-net — deserialize | 446.4 ns | 200 B |
 
 Scores with 256 elements:
 
 | Method | Mean | Allocated |
 |---|---:|---:|
-| Scribe reflection — serialize | 80.072 µs | 12,856 B |
-| Scribe reflection — deserialize | 80.785 µs | 12,944 B |
-| Scribe generated — serialize | 191.627 µs | 6,648 B |
-| Scribe generated — deserialize | 80.165 µs | 4,488 B |
-| Scribe `SerializeTo` — serialize (`IBufferWriter`) | 87.855 µs | 11,792 B |
-| Scribe `Deserialize(ReadOnlyMemory)` — deserialize | 60.982 µs | 12,944 B |
-| MemoryPack — serialize | 14.156 µs | 2,144 B |
-| MemoryPack — deserialize | 5.498 µs | 2,192 B |
-| MessagePack — serialize | 27.196 µs | 1,496 B |
-| MessagePack — deserialize | 27.251 µs | 2,192 B |
-| protobuf-net — serialize | 35.302 µs | 2,496 B |
-| protobuf-net — deserialize | 32.603 µs | 2,616 B |
+| Scribe reflection — serialize | 799.3 ns | 1,176 B |
+| Scribe reflection — deserialize | 869.8 ns | 1,304 B |
+| Scribe generated — serialize | 703.0 ns | 1,120 B |
+| Scribe generated — deserialize | 710.9 ns | 1,168 B |
+| Scribe `SerializeTo` — serialize (`IBufferWriter`) | 736.4 ns | 112 B |
+| Scribe `SerializeToSpan` — serialize (caller span) | 443.7 ns | 104 B |
+| Scribe `Deserialize(ReadOnlyMemory)` — deserialize | 887.1 ns | 1,304 B |
+| MemoryPack — serialize | 192.6 ns | 1,072 B |
+| MemoryPack — deserialize | 162.4 ns | 1,120 B |
+| MessagePack — serialize | 705.3 ns | 424 B |
+| MessagePack — deserialize | 1,173.1 ns | 1,120 B |
+| protobuf-net — serialize | 4,479.2 ns | 1,424 B |
+| protobuf-net — deserialize | 8,282.3 ns | 1,208 B |
 
-Read these honestly: this run was noisy (standard deviations reach ~50% of the mean and medians sit well below the means on this laptop), so treat individual rows as indicative rather than exact. On this payload MemoryPack and MessagePack remain much faster than StreamScribe, with protobuf-net in between. StreamScribe trades raw throughput for wire-layout control — per-field bit packing, conditional members, framing, and a documented byte-exact format. Within StreamScribe the generated backend keeps the lowest allocations at both sizes (4,488 B vs 12,944 B for reflection deserialize at 256 elements); its serialized size is also the smallest, as before. The generated-backend serialize row at 256 elements measured slower than reflection in this run (191.6 µs vs 80.1 µs) with very high variance — rerun on a quiet machine before quoting it. `Deserialize(ReadOnlyMemory)` was the fastest StreamScribe deserialize path at 256 elements (61.0 µs). One synthetic payload on one laptop CPU: treat as indicative, not universal.
+Read these honestly: MemoryPack is still the fastest library on this payload (about 2x faster than StreamScribe's generated backend at 4 elements; at 256 elements its 162-193 ns rows sit roughly 2-4x ahead of the fastest StreamScribe paths). MessagePack serializes fastest at 4 elements but falls behind at 256. StreamScribe beats protobuf-net on every row here — at 256 elements `SerializeToSpan` serialize is ~10x faster than protobuf-net serialize (443.7 ns vs 4,479.2 ns) and generated deserialize is ~12x faster than protobuf-net deserialize (710.9 ns vs 8,282.3 ns). Since the span-first rebuild, reflection is close to the generated backend on primitive collections (799.3 ns vs 703.0 ns serialize at 256 elements — bulk span paths bypass the old boxed-element lists), and `SerializeToSpan` is the fastest StreamScribe serialize path at 256 elements with a constant 104 B allocated regardless of payload size. One synthetic payload on one laptop CPU: treat as indicative, not universal.
 
 Framing paths, same payload (4 scores), full default job:
 
