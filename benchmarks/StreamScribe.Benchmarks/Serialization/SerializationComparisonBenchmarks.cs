@@ -1,3 +1,5 @@
+using System.Buffers;
+
 using BenchmarkDotNet.Attributes;
 
 using MemoryPack;
@@ -6,7 +8,6 @@ using MessagePack;
 using ProtoBuf;
 
 using StreamScribe.Serialization;
-using StreamScribe.Stream;
 
 namespace StreamScribe.Benchmarks.Serialization;
 
@@ -78,6 +79,9 @@ public class SerializationComparisonBenchmarks
     private byte[] _msgPackBytes = Array.Empty<byte>();
     private byte[] _protoBytes = Array.Empty<byte>();
 
+    private readonly ArrayBufferWriter<byte> _bufferWriter = new();
+    private readonly byte[] _spanBuffer = new byte[8192];
+
     private static int[] MakeScores(int count)
     {
         var scores = new int[count];
@@ -105,6 +109,10 @@ public class SerializationComparisonBenchmarks
         _protoBytes = stream.ToArray();
     }
 
+    // NOTE: no [IterationSetup] here - BenchmarkDotNet forces InvocationCount=1
+    // when iteration setup/cleanup is present, which makes every row noisy
+    // (single-op iterations). The buffer reset lives inside Scribe_SerializeTo.
+
     [Benchmark]
     public byte[] Scribe_Reflection_Serialize()
     {
@@ -120,16 +128,34 @@ public class SerializationComparisonBenchmarks
     [Benchmark]
     public byte[] Scribe_Generated_Serialize()
     {
-        using var stream = StreamBuilder.CreateMutable();
-        _scribe.ScribeWriteTo(stream);
-        return stream.ToArraySafe();
+        return _scribe.ScribeSerialize();
     }
 
     [Benchmark]
     public BenchPlayerScribe Scribe_Generated_Deserialize()
     {
-        using var read = StreamBuilder.CreateImmutable(_scribeBytes);
-        return BenchPlayerScribe.ScribeReadFrom(read);
+        return BenchPlayerScribe.ScribeDeserialize(_scribeBytes);
+    }
+
+    // 3.0 span-first paths: pooled staging write + zero-copy memory read.
+    [Benchmark]
+    public int Scribe_SerializeTo()
+    {
+        _bufferWriter.ResetWrittenCount();
+        ScribeSerializer.SerializeTo(_scribe, _bufferWriter);
+        return _bufferWriter.WrittenCount;
+    }
+
+    [Benchmark]
+    public int Scribe_SerializeToSpan()
+    {
+        return ScribeSerializer.SerializeToSpan(_scribe, _spanBuffer.AsSpan());
+    }
+
+    [Benchmark]
+    public BenchPlayerScribe Scribe_DeserializeMemory()
+    {
+        return ScribeSerializer.Deserialize<BenchPlayerScribe>(_scribeBytes.AsMemory());
     }
 
     [Benchmark]

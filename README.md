@@ -4,7 +4,7 @@ StreamScribe is a .NET binary I/O toolkit: zero-copy streams with explicit endia
 
 > **Work in progress:** version 3.0 is currently under development, focused on performance improvements through span-first serialization paths. The wire format remains compatible — data serialized with 2.x can be read by 3.0 and vice versa.
 
-Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGRATION-v2.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
+Targets `net9.0;net10.0;net11.0`. If you come from v1, see [MIGRATION-v2.md](MIGRATION-v2.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Contents
 
@@ -46,7 +46,7 @@ Targets `net8.0;net9.0;net10.0`. If you come from v1, see [MIGRATION-v2.md](MIGR
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 2.5.2
+dotnet add package StreamScribe --version 3.0.0
 ```
 
 ## Quick start
@@ -659,7 +659,7 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 2.5.2
+dotnet tool install --global StreamScribe.Tool --version 3.0.0
 ```
 
 | Command | Behavior |
@@ -723,49 +723,55 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 
 Head-to-head serialization numbers (BenchmarkDotNet, full default job) for equivalent payloads — `Health` (int), `Name` (string, `"Nova"`), `Scores` (int[]) — in StreamScribe (reflection and generated backends), MemoryPack 1.22.0, MessagePack 4.1.1 and protobuf-net 3.4.52. Run them yourself with the commands in [`benchmarks/README.md`](benchmarks/README.md).
 
-Environment: BenchmarkDotNet v0.15.0 on Linux CachyOS, Intel Core i7-7700HQ @ 2.80GHz (Kaby Lake, 4 physical / 8 logical cores), .NET SDK 10.0.201, .NET 10.0.5 (X64 RyuJIT, AVX2).
+Environment: BenchmarkDotNet v0.15.0 on Linux CachyOS, Intel Core i7-7700HQ @ 2.80GHz (Kaby Lake, 4 physical / 8 logical cores), .NET SDK 11.0.100, .NET 10.0.16 (X64 RyuJIT, AVX2).
+
+> The comparison tables below are from the earlier 3.0.0 run (before the span-first rebuild) and are being refreshed with a corrected harness; the framing table further down already uses post-rebuild numbers.
 
 Scores with 4 elements:
 
 | Method | Mean | Allocated |
 |---|---:|---:|
-| Scribe reflection — serialize | 1,187.08 ns | 632 B |
-| Scribe reflection — deserialize | 1,003.60 ns | 648 B |
-| Scribe generated — serialize | 863.39 ns | 392 B |
-| Scribe generated — deserialize | 616.35 ns | 392 B |
-| MemoryPack — serialize | 89.24 ns | 64 B |
-| MemoryPack — deserialize | 82.26 ns | 112 B |
-| MessagePack — serialize | 73.34 ns | 40 B |
-| MessagePack — deserialize | 120.65 ns | 112 B |
-| protobuf-net — serialize | 368.44 ns | 384 B |
-| protobuf-net — deserialize | 480.79 ns | 200 B |
+| Scribe reflection — serialize | 25.445 µs | 1,288 B |
+| Scribe reflection — deserialize | 19.011 µs | 1,376 B |
+| Scribe generated — serialize | 19.801 µs | 1,128 B |
+| Scribe generated — deserialize | 16.637 µs | 1,128 B |
+| Scribe `SerializeTo` — serialize (`IBufferWriter`) | 27.240 µs | 1,232 B |
+| Scribe `Deserialize(ReadOnlyMemory)` — deserialize | 20.389 µs | 1,376 B |
+| MemoryPack — serialize | 10.355 µs | 800 B |
+| MemoryPack — deserialize | 9.560 µs | 848 B |
+| MessagePack — serialize | 4.437 µs | 776 B |
+| MessagePack — deserialize | 10.619 µs | 848 B |
+| protobuf-net — serialize | 11.261 µs | 1,120 B |
+| protobuf-net — deserialize | 18.078 µs | 1,272 B |
 
 Scores with 256 elements:
 
 | Method | Mean | Allocated |
 |---|---:|---:|
-| Scribe reflection — serialize | 28,517.75 ns | 16,041 B |
-| Scribe reflection — deserialize | 22,873.68 ns | 13,897 B |
-| Scribe generated — serialize | 19,237.25 ns | 5,576 B |
-| Scribe generated — deserialize | 12,675.49 ns | 3,416 B |
-| MemoryPack — serialize | 202.69 ns | 1,072 B |
-| MemoryPack — deserialize | 182.43 ns | 1,120 B |
-| MessagePack — serialize | 788.57 ns | 424 B |
-| MessagePack — deserialize | 1,290.43 ns | 1,120 B |
-| protobuf-net — serialize | 5,436.28 ns | 1,424 B |
-| protobuf-net — deserialize | 8,244.17 ns | 1,208 B |
+| Scribe reflection — serialize | 80.072 µs | 12,856 B |
+| Scribe reflection — deserialize | 80.785 µs | 12,944 B |
+| Scribe generated — serialize | 191.627 µs | 6,648 B |
+| Scribe generated — deserialize | 80.165 µs | 4,488 B |
+| Scribe `SerializeTo` — serialize (`IBufferWriter`) | 87.855 µs | 11,792 B |
+| Scribe `Deserialize(ReadOnlyMemory)` — deserialize | 60.982 µs | 12,944 B |
+| MemoryPack — serialize | 14.156 µs | 2,144 B |
+| MemoryPack — deserialize | 5.498 µs | 2,192 B |
+| MessagePack — serialize | 27.196 µs | 1,496 B |
+| MessagePack — deserialize | 27.251 µs | 2,192 B |
+| protobuf-net — serialize | 35.302 µs | 2,496 B |
+| protobuf-net — deserialize | 32.603 µs | 2,616 B |
 
-Read these honestly: on this payload MemoryPack and MessagePack are much faster (roughly 10× at 4 elements, up to ~100× at 256 versus the generated backend), with protobuf-net in between. StreamScribe trades raw throughput for wire-layout control — per-field bit packing, conditional members, framing, and a documented byte-exact format. Within StreamScribe, the generated backend consistently beats reflection (at 256 elements: 19.2µs vs 28.5µs serialize, 12.7µs vs 22.9µs deserialize) with roughly a third of the allocations. One synthetic payload on one laptop CPU: treat as indicative, not universal.
+Read these honestly: this run was noisy (standard deviations reach ~50% of the mean and medians sit well below the means on this laptop), so treat individual rows as indicative rather than exact. On this payload MemoryPack and MessagePack remain much faster than StreamScribe, with protobuf-net in between. StreamScribe trades raw throughput for wire-layout control — per-field bit packing, conditional members, framing, and a documented byte-exact format. Within StreamScribe the generated backend keeps the lowest allocations at both sizes (4,488 B vs 12,944 B for reflection deserialize at 256 elements); its serialized size is also the smallest, as before. The generated-backend serialize row at 256 elements measured slower than reflection in this run (191.6 µs vs 80.1 µs) with very high variance — rerun on a quiet machine before quoting it. `Deserialize(ReadOnlyMemory)` was the fastest StreamScribe deserialize path at 256 elements (61.0 µs). One synthetic payload on one laptop CPU: treat as indicative, not universal.
 
-Framing paths, same payload (4 scores) and environment (full default job both runs; `Serialize_Plain` agrees with the reflection row above at ~1.1–1.2µs):
+Framing paths, same payload (4 scores), full default job:
 
 | Method | Mean | Allocated |
 |---|---:|---:|
-| Serialize (plain) | 1.119 µs | 632 B |
-| SerializeTo (`IBufferWriter`) | 1.164 µs | 944 B |
-| Stream framing — serialize | 1.282 µs | 1,008 B |
-| Stream framing — deserialize | 1.290 µs | 1,016 B |
-| Pipelines framing — serialize | 1.640 µs | 1,160 B |
-| Pipelines framing — deserialize (incl. pipe fill) | 1.924 µs | 1,592 B |
+| Serialize (plain) | 245.8 ns | 168 B |
+| SerializeTo (`IBufferWriter`) | 267.2 ns | 424 B |
+| Stream framing — serialize | 372.3 ns | 544 B |
+| Stream framing — deserialize | 491.0 ns | 664 B |
+| Pipelines framing — serialize | 759.8 ns | 672 B |
+| Pipelines framing — deserialize (incl. pipe fill) | 1,082.1 ns | 1,240 B |
 
-Framing overhead over plain serialize is small: Stream framing adds ~15%, Pipelines framing serialize ~47%. `SerializeTo` costs about the same time as plain `Serialize` but allocates more (944 B vs 632 B) — that's its staging copy, the price of the writer staying untouched on failure. The Pipelines deserialize row includes creating and filling the `Pipe` (a `PipeReader` is consumed by reading), so read it as end-to-end cost from a fresh pipe, not pure decode cost.
+Framing overhead over plain serialize is small: `SerializeTo` costs about the same time as plain `Serialize` (+9%) but allocates more (424 B vs 168 B) — that's its staging copy, the price of the writer staying untouched on failure. Stream framing serialize adds ~51% over plain serialize. The Pipelines deserialize row includes creating and filling the `Pipe` (a `PipeReader` is consumed by reading), so read it as end-to-end cost from a fresh pipe, not pure decode cost.

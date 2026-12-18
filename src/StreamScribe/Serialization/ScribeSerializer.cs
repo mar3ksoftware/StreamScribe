@@ -4,6 +4,7 @@ using StreamScribe.Stream.Generic;
 using System.Buffers;
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace StreamScribe.Serialization;
@@ -48,11 +49,27 @@ public static class ScribeSerializer
     /// <param name="destination">The buffer writer to append to.</param>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <c>null</c>.</exception>
-    /// <remarks>Serialization is staged before the writer is modified; this API is not zero-copy.</remarks>
+    /// <remarks>
+    /// Serialization runs span-first into a pooled staging buffer and is copied to
+    /// <paramref name="destination"/> only on success, so the destination is untouched
+    /// when serialization fails.
+    /// </remarks>
     public static void SerializeTo<T>(T value, IBufferWriter<byte> destination)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        destination.Write(Serialize(value).AsSpan());
+        if (value is null)
+        {
+            throw new ScribeSerializationException($"Cannot serialize null '{typeof(T).FullName}'.");
+        }
+
+        SerializeToStaged(value, destination, GetPlan(typeof(T)));
+    }
+
+    private static void SerializeToStaged(object value, IBufferWriter<byte> destination, ScribeTypePlan plan)
+    {
+        using var pooled = new PooledBufferWriter();
+        WritePlan(new BufferWriteContext(pooled), value, plan);
+        destination.Write(pooled.WrittenSpan);
     }
 
     /// <summary>
@@ -120,9 +137,218 @@ public static class ScribeSerializer
     /// </exception>
     public static byte[] Serialize<T>(T value)
     {
-        using var stream = StreamBuilder.CreateMutable();
-        Serialize(value, stream);
-        return stream.ToArraySafe();
+        if (value is null)
+        {
+            throw new ScribeSerializationException($"Cannot serialize null '{typeof(T).FullName}'.");
+        }
+
+        using var pooled = new PooledBufferWriter();
+        WritePlan(new BufferWriteContext(pooled), value, GetPlan(typeof(T)));
+        return pooled.WrittenSpan.ToArray();
+    }
+
+    // Span entry points for source-generated ScribeWriteTo/ScribeReadFrom
+    // methods (emitted by StreamScribe.Generators): generated code runs over
+    // the pooled span contexts instead of caller-built stream contexts.
+
+    /// <summary>Serializes a generated value to a byte array over the span contexts (support API for source-generated code).</summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="value">The value to serialize.</param>
+    /// <param name="write">The generated writer.</param>
+    /// <returns>The encoded bytes.</returns>
+    public static byte[] SerializeGenerated<T>(T value, Action<IWriteContext, T> write)
+    {
+        if (value is null)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
+        using var pooled = new PooledBufferWriter();
+        write(new BufferWriteContext(pooled), value);
+        return pooled.WrittenSpan.ToArray();
+    }
+
+    /// <summary>Appends a generated value's wire bytes to a buffer writer over the span contexts (support API for source-generated code).</summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="value">The value to serialize.</param>
+    /// <param name="destination">The buffer writer to append to.</param>
+    /// <param name="write">The generated writer.</param>
+    public static void SerializeGeneratedTo<T>(T value, IBufferWriter<byte> destination, Action<IWriteContext, T> write)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (value is null)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
+        using var pooled = new PooledBufferWriter();
+        write(new BufferWriteContext(pooled), value);
+        destination.Write(pooled.WrittenSpan);
+    }
+
+    /// <summary>Serializes a generated value directly into a destination span (support API for source-generated code).</summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="value">The value to serialize.</param>
+    /// <param name="destination">The destination span. Must be large enough for the encoded form.</param>
+    /// <param name="write">The generated writer.</param>
+    /// <returns>The number of bytes written.</returns>
+    /// <exception cref="ArgumentException">The destination span is too small.</exception>
+    public static unsafe int SerializeGeneratedToSpan<T>(T value, Span<byte> destination, Action<IWriteContext, T> write)
+    {
+        if (value is null)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
+        ArgumentNullException.ThrowIfNull(write);
+        try
+        {
+            fixed (byte* p = destination)
+            {
+                using var context = new PointerWriteContext(p, destination.Length);
+                write(context, value);
+                return context.WrittenCount;
+            }
+        }
+        catch (DestinationTooSmallException)
+        {
+            throw new ArgumentException("Destination span is too small for the serialized form.", nameof(destination));
+        }
+    }
+
+    /// <summary>Deserializes a generated value from a byte array over the span contexts (support API for source-generated code).</summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="data">The encoded bytes.</param>
+    /// <param name="options">Safety limits, or <c>null</c> for the defaults.</param>
+    /// <param name="read">The generated reader.</param>
+    /// <returns>The decoded value.</returns>
+    public static T DeserializeGenerated<T>(byte[] data, ScribeSerializerOptions? options, Func<IReadContext, ScribeSerializerOptions?, T> read)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return read(new MemoryReadContext(data), options);
+    }
+
+    /// <summary>Deserializes a generated value from read-only memory over the span contexts (support API for source-generated code).</summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="data">The encoded bytes.</param>
+    /// <param name="options">Safety limits, or <c>null</c> for the defaults.</param>
+    /// <param name="read">The generated reader.</param>
+    /// <returns>The decoded value.</returns>
+    public static T DeserializeGeneratedMemory<T>(ReadOnlyMemory<byte> data, ScribeSerializerOptions? options, Func<IReadContext, ScribeSerializerOptions?, T> read)
+    {
+        return read(new MemoryReadContext(data), options);
+    }
+
+    /// <summary>Deserializes a generated value from a span over the span contexts (support API for source-generated code).</summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="data">The encoded bytes.</param>
+    /// <param name="options">Safety limits, or <c>null</c> for the defaults.</param>
+    /// <param name="read">The generated reader.</param>
+    /// <returns>The decoded value.</returns>
+    public static unsafe T DeserializeGeneratedSpan<T>(ReadOnlySpan<byte> data, ScribeSerializerOptions? options, Func<IReadContext, ScribeSerializerOptions?, T> read)
+    {
+        fixed (byte* p = data)
+        {
+            return read(new MemoryReadContext(p, data.Length), options);
+        }
+    }
+
+    /// <summary>
+    /// Serializes a value directly into a caller-provided span in a single pass
+    /// (no staging buffer, no intermediate array) and returns the bytes written.
+    /// </summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="value">The value to serialize. Must not be <c>null</c>.</param>
+    /// <param name="destination">The destination span. Must be large enough for the encoded form.</param>
+    /// <returns>The number of bytes written.</returns>
+    /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
+    /// <exception cref="ArgumentException">The destination span is too small. Use <see cref="GetSerializedSize{T}"/> to query the required length.</exception>
+    public static int SerializeToSpan<T>(T value, Span<byte> destination)
+    {
+        if (value is null)
+        {
+            throw new ScribeSerializationException($"Cannot serialize null '{typeof(T).FullName}'.");
+        }
+
+        try
+        {
+            return SerializeToSpanCore(value, destination, GetPlan(typeof(T)));
+        }
+        catch (DestinationTooSmallException)
+        {
+            throw new ArgumentException("Destination span is too small for the serialized form. Use GetSerializedSize to query the required length.", nameof(destination));
+        }
+    }
+
+    /// <summary>
+    /// Attempts to serialize a value directly into a caller-provided span in a
+    /// single pass, reporting <c>false</c> (and writing nothing meaningful) when
+    /// the span is too small.
+    /// </summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="value">The value to serialize. Must not be <c>null</c>.</param>
+    /// <param name="destination">The destination span. Must be large enough for the encoded form.</param>
+    /// <param name="bytesWritten">The number of bytes written on success; 0 on failure.</param>
+    /// <returns><c>true</c> when the value fit and was written; otherwise <c>false</c>.</returns>
+    /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
+    public static bool TrySerializeToSpan<T>(T value, Span<byte> destination, out int bytesWritten)
+    {
+        if (value is null)
+        {
+            throw new ScribeSerializationException($"Cannot serialize null '{typeof(T).FullName}'.");
+        }
+
+        try
+        {
+            bytesWritten = SerializeToSpanCore(value, destination, GetPlan(typeof(T)));
+            return true;
+        }
+        catch (DestinationTooSmallException)
+        {
+            bytesWritten = 0;
+            return false;
+        }
+    }
+
+    private static unsafe int SerializeToSpanCore<T>(T value, Span<byte> destination, ScribeTypePlan plan)
+    {
+        fixed (byte* p = destination)
+        {
+            using var context = new PointerWriteContext(p, destination.Length);
+            WritePlan(context, value!, plan);
+            return context.WrittenCount;
+        }
+    }
+
+    /// <summary>
+    /// Measures the exact encoded length of a value with a counting pass (no
+    /// bytes are materialized). Note the member values are read once for the
+    /// measurement; pair with <see cref="SerializeToSpan{T}"/> when sizing a
+    /// destination span up front.
+    /// </summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="value">The value to measure. Must not be <c>null</c>.</param>
+    /// <returns>The exact encoded length in bytes.</returns>
+    /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
+    /// <exception cref="InvalidOperationException">A converter reads back already-written bytes (for example CRC32), so the size cannot be measured without writing.</exception>
+    public static int GetSerializedSize<T>(T value)
+    {
+        if (value is null)
+        {
+            throw new ScribeSerializationException($"Cannot serialize null '{typeof(T).FullName}'.");
+        }
+
+        try
+        {
+            using var measuring = new MeasuringWriteContext();
+            WritePlan(measuring, value, GetPlan(typeof(T)));
+            return measuring.Count;
+        }
+        catch (MeasureFallbackException)
+        {
+            throw new InvalidOperationException(
+                "The serialized size cannot be measured without writing because a converter reads back already-written bytes (for example CRC32). Serialize to a buffer instead.");
+        }
     }
 
     /// <summary>
@@ -155,8 +381,7 @@ public static class ScribeSerializer
     public static T Deserialize<T>(byte[] data, ScribeSerializerOptions? options)
     {
         ArgumentNullException.ThrowIfNull(data);
-        using var stream = StreamBuilder.CreateImmutable(data);
-        return Deserialize<T>(stream, options);
+        return Deserialize<T>(new MemoryReadContext(data), options);
     }
 
     /// <summary>
@@ -186,8 +411,27 @@ public static class ScribeSerializer
     /// <exception cref="FormatException">Variable-length data is malformed.</exception>
     public static T Deserialize<T>(ReadOnlyMemory<byte> data, ScribeSerializerOptions? options)
     {
-        using var stream = StreamBuilder.CreateImmutable(data);
-        return Deserialize<T>(stream, options);
+        return Deserialize<T>(new MemoryReadContext(data), options);
+    }
+
+    /// <summary>
+    /// Deserializes a <c>[ScribeSerializable]</c> value from a span using the
+    /// default limits (see <see cref="ScribeSerializerOptions.Default"/>), or the
+    /// given <paramref name="options"/>.
+    /// </summary>
+    /// <typeparam name="T">The annotated value type.</typeparam>
+    /// <param name="data">The encoded bytes.</param>
+    /// <param name="options">Safety limits, or <c>null</c> for <see cref="ScribeSerializerOptions.Default"/>.</param>
+    /// <returns>The deserialized value.</returns>
+    /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
+    /// <exception cref="EndOfStreamException">The data ends before the value is complete.</exception>
+    /// <exception cref="FormatException">Variable-length data is malformed.</exception>
+    public static unsafe T Deserialize<T>(ReadOnlySpan<byte> data, ScribeSerializerOptions? options = null)
+    {
+        fixed (byte* p = data)
+        {
+            return Deserialize<T>(new MemoryReadContext(p, data.Length), options);
+        }
     }
 
     /// <summary>
@@ -377,7 +621,11 @@ public static class ScribeSerializer
                     break;
                 case ScribeMemberKind.Array:
                 case ScribeMemberKind.List:
-                    WriteCollection(stream, ToElementList(raw), member, container, plan);
+                    if (!TryWriteBulkCollection(stream, raw, member, container, plan))
+                    {
+                        WriteCollection(stream, ToElementList(raw), member, container, plan);
+                    }
+
                     break;
                 case ScribeMemberKind.Nested:
                     if (raw is null)
@@ -506,31 +754,85 @@ public static class ScribeSerializer
         object container,
         ScribeTypePlan plan)
     {
+        WriteCollectionFraming(stream, items.Count, member, container, plan);
+
+        foreach (var item in items)
+        {
+            WriteElement(stream, item, member);
+        }
+    }
+
+    private static void WriteCollectionFraming(
+        IWriteContext stream,
+        int count,
+        ScribeMemberPlan member,
+        object container,
+        ScribeTypePlan plan)
+    {
         if (member.FixedLength > 0)
         {
-            if (items.Count != member.FixedLength)
+            if (count != member.FixedLength)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{member.Name}' expects exactly {member.FixedLength} elements but has {items.Count}.");
+                    $"Member '{member.Name}' expects exactly {member.FixedLength} elements but has {count}.");
             }
         }
         else if (member.CountFromIndex >= 0)
         {
             var expected = CountFromValue(plan.Members[member.CountFromIndex].GetValue(container), member);
-            if (items.Count != expected)
+            if (count != expected)
             {
                 throw new ScribeSerializationException(
-                    $"Member '{member.Name}' has {items.Count} elements but count source '{plan.Members[member.CountFromIndex].Name}' declares {expected}.");
+                    $"Member '{member.Name}' has {count} elements but count source '{plan.Members[member.CountFromIndex].Name}' declares {expected}.");
             }
         }
         else
         {
-            WriteCountPrefix(stream, items.Count, member.Prefix, member.Endian, member.Name);
+            WriteCountPrefix(stream, count, member.Prefix, member.Endian, member.Name);
+        }
+    }
+
+    // Bulk path for concrete primitive arrays/lists (Default format): one span
+    // operation for the whole run instead of a boxed List<object?> plus
+    // per-element dispatch. Returns false when the member shape does not
+    // qualify, leaving the general element loop to handle it.
+    private static bool TryWriteBulkCollection(
+        IWriteContext stream,
+        object? raw,
+        ScribeMemberPlan member,
+        object container,
+        ScribeTypePlan plan)
+    {
+        if (member.ElementNestedPlan is not null || member.ElementIsEnum || member.Format != ScribeFormat.Default)
+        {
+            return false;
         }
 
-        foreach (var item in items)
+        switch (raw)
         {
-            WriteElement(stream, item, member);
+            case int[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteInt32Array(stream, a, member.Endian); return true;
+            case List<int> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteInt32Array(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case uint[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteUInt32Array(stream, a, member.Endian); return true;
+            case List<uint> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteUInt32Array(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case long[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteInt64Array(stream, a, member.Endian); return true;
+            case List<long> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteInt64Array(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case ulong[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteUInt64Array(stream, a, member.Endian); return true;
+            case List<ulong> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteUInt64Array(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case short[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteInt16Array(stream, a, member.Endian); return true;
+            case List<short> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteInt16Array(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case ushort[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteUInt16Array(stream, a, member.Endian); return true;
+            case List<ushort> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteUInt16Array(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case float[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteSingleArray(stream, a, member.Endian); return true;
+            case List<float> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteSingleArray(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case double[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteDoubleArray(stream, a, member.Endian); return true;
+            case List<double> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteDoubleArray(stream, CollectionsMarshal.AsSpan(l), member.Endian); return true;
+            case bool[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteBooleanArray(stream, a); return true;
+            case List<bool> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteBooleanArray(stream, CollectionsMarshal.AsSpan(l)); return true;
+            case sbyte[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteSByteArray(stream, a); return true;
+            case List<sbyte> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteSByteArray(stream, CollectionsMarshal.AsSpan(l)); return true;
+            case byte[] a: WriteCollectionFraming(stream, a.Length, member, container, plan); ScribeWire.WriteByteElements(stream, a); return true;
+            case List<byte> l: WriteCollectionFraming(stream, l.Count, member, container, plan); ScribeWire.WriteByteElements(stream, CollectionsMarshal.AsSpan(l)); return true;
+            default: return false;
         }
     }
 
@@ -578,6 +880,58 @@ public static class ScribeSerializer
         return ReadCountPrefix(stream, member.Prefix, member.Endian, options, member.Name);
     }
 
+    // Bulk read paths for concrete primitive element types (Default format):
+    // one span decode for the whole run instead of boxed List<object?> items.
+    private static bool TryReadBulkArray(IReadContext stream, ScribeMemberPlan member, int count, out object? result)
+    {
+        result = null;
+        if (member.ElementNestedPlan is not null || member.ElementIsEnum || member.Format != ScribeFormat.Default)
+        {
+            return false;
+        }
+
+        switch (Type.GetTypeCode(member.ElementType))
+        {
+            case TypeCode.Int32: result = ScribeWire.ReadInt32Array(stream, count, member.Endian); return true;
+            case TypeCode.UInt32: result = ScribeWire.ReadUInt32Array(stream, count, member.Endian); return true;
+            case TypeCode.Int64: result = ScribeWire.ReadInt64Array(stream, count, member.Endian); return true;
+            case TypeCode.UInt64: result = ScribeWire.ReadUInt64Array(stream, count, member.Endian); return true;
+            case TypeCode.Int16: result = ScribeWire.ReadInt16Array(stream, count, member.Endian); return true;
+            case TypeCode.UInt16: result = ScribeWire.ReadUInt16Array(stream, count, member.Endian); return true;
+            case TypeCode.Single: result = ScribeWire.ReadSingleArray(stream, count, member.Endian); return true;
+            case TypeCode.Double: result = ScribeWire.ReadDoubleArray(stream, count, member.Endian); return true;
+            case TypeCode.Boolean: result = ScribeWire.ReadBooleanArray(stream, count); return true;
+            case TypeCode.SByte: result = ScribeWire.ReadSByteArray(stream, count); return true;
+            case TypeCode.Byte: result = ScribeWire.ReadByteElements(stream, count); return true;
+            default: return false;
+        }
+    }
+
+    private static bool TryReadBulkList(IReadContext stream, ScribeMemberPlan member, int count, out object? result)
+    {
+        result = null;
+        if (member.ElementNestedPlan is not null || member.ElementIsEnum || member.Format != ScribeFormat.Default)
+        {
+            return false;
+        }
+
+        switch (Type.GetTypeCode(member.ElementType))
+        {
+            case TypeCode.Int32 when member.MemberType == typeof(List<int>): result = new List<int>(ScribeWire.ReadInt32Array(stream, count, member.Endian)); return true;
+            case TypeCode.UInt32 when member.MemberType == typeof(List<uint>): result = new List<uint>(ScribeWire.ReadUInt32Array(stream, count, member.Endian)); return true;
+            case TypeCode.Int64 when member.MemberType == typeof(List<long>): result = new List<long>(ScribeWire.ReadInt64Array(stream, count, member.Endian)); return true;
+            case TypeCode.UInt64 when member.MemberType == typeof(List<ulong>): result = new List<ulong>(ScribeWire.ReadUInt64Array(stream, count, member.Endian)); return true;
+            case TypeCode.Int16 when member.MemberType == typeof(List<short>): result = new List<short>(ScribeWire.ReadInt16Array(stream, count, member.Endian)); return true;
+            case TypeCode.UInt16 when member.MemberType == typeof(List<ushort>): result = new List<ushort>(ScribeWire.ReadUInt16Array(stream, count, member.Endian)); return true;
+            case TypeCode.Single when member.MemberType == typeof(List<float>): result = new List<float>(ScribeWire.ReadSingleArray(stream, count, member.Endian)); return true;
+            case TypeCode.Double when member.MemberType == typeof(List<double>): result = new List<double>(ScribeWire.ReadDoubleArray(stream, count, member.Endian)); return true;
+            case TypeCode.Boolean when member.MemberType == typeof(List<bool>): result = new List<bool>(ScribeWire.ReadBooleanArray(stream, count)); return true;
+            case TypeCode.SByte when member.MemberType == typeof(List<sbyte>): result = new List<sbyte>(ScribeWire.ReadSByteArray(stream, count)); return true;
+            case TypeCode.Byte when member.MemberType == typeof(List<byte>): result = new List<byte>(ScribeWire.ReadByteElements(stream, count)); return true;
+            default: return false;
+        }
+    }
+
     private static object? ReadArray(
         IReadContext stream,
         ScribeMemberPlan member,
@@ -587,6 +941,11 @@ public static class ScribeSerializer
     {
         var count = ResolveElementCount(stream, member, values, options);
         EnterDepth(options, depth + 1, member.Name);
+        if (TryReadBulkArray(stream, member, count, out var bulkArray))
+        {
+            return bulkArray;
+        }
+
         var items = new List<object?>();
         for (var i = 0; i < count; i++)
         {
@@ -611,6 +970,11 @@ public static class ScribeSerializer
     {
         var count = ResolveElementCount(stream, member, values, options);
         EnterDepth(options, depth + 1, member.Name);
+        if (TryReadBulkList(stream, member, count, out var bulkList))
+        {
+            return bulkList;
+        }
+
         IList list;
         try
         {

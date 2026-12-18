@@ -1391,6 +1391,31 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         }
 
         sb.AppendLine(inner + "}");
+        sb.AppendLine(inner + "/// <summary>Serializes this value to a byte array (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <returns>The encoded bytes.</returns>");
+        sb.AppendLine(inner + "public " + hidingModifier + "byte[] ScribeSerialize() => " + SS + ".SerializeGenerated(this, static (s, self) => self.ScribeWriteTo(s));");
+        sb.AppendLine(inner + "/// <summary>Appends this value's wire bytes to a buffer writer (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <param name=\"destination\">The buffer writer to append to.</param>");
+        sb.AppendLine(inner + "public " + hidingModifier + "void ScribeSerializeTo(global::System.Buffers.IBufferWriter<byte> destination) => " + SS + ".SerializeGeneratedTo(this, destination, static (s, self) => self.ScribeWriteTo(s));");
+        sb.AppendLine(inner + "/// <summary>Deserializes a value from a byte array (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <param name=\"data\">The encoded bytes.</param>");
+        sb.AppendLine(inner + "/// <param name=\"options\">Safety limits, or <c>null</c> for the defaults.</param>");
+        sb.AppendLine(inner + "/// <returns>The decoded value.</returns>");
+        sb.AppendLine(inner + "public " + hidingModifier + "static " + model.Name + " ScribeDeserialize(byte[] data, " + SO + "? options = null) => " + SS + ".DeserializeGenerated(data, options, static (s, o) => " + model.Name + ".ScribeReadFrom(s, o));");
+        sb.AppendLine(inner + "/// <summary>Deserializes a value from read-only memory (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <param name=\"data\">The encoded bytes.</param>");
+        sb.AppendLine(inner + "/// <param name=\"options\">Safety limits, or <c>null</c> for the defaults.</param>");
+        sb.AppendLine(inner + "/// <returns>The decoded value.</returns>");
+        sb.AppendLine(inner + "public " + hidingModifier + "static " + model.Name + " ScribeDeserializeMemory(global::System.ReadOnlyMemory<byte> data, " + SO + "? options = null) => " + SS + ".DeserializeGeneratedMemory(data, options, static (s, o) => " + model.Name + ".ScribeReadFrom(s, o));");
+        sb.AppendLine(inner + "/// <summary>Serializes this value directly into a destination span and returns the bytes written (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <param name=\"destination\">The destination span. Must be large enough for the encoded form.</param>");
+        sb.AppendLine(inner + "/// <returns>The number of bytes written.</returns>");
+        sb.AppendLine(inner + "public " + hidingModifier + "int ScribeSerializeToSpan(global::System.Span<byte> destination) => " + SS + ".SerializeGeneratedToSpan(this, destination, static (s, self) => self.ScribeWriteTo(s));");
+        sb.AppendLine(inner + "/// <summary>Deserializes a value from a span (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <param name=\"data\">The encoded bytes.</param>");
+        sb.AppendLine(inner + "/// <param name=\"options\">Safety limits, or <c>null</c> for the defaults.</param>");
+        sb.AppendLine(inner + "/// <returns>The decoded value.</returns>");
+        sb.AppendLine(inner + "public " + hidingModifier + "static " + model.Name + " ScribeDeserializeSpan(global::System.ReadOnlySpan<byte> data, " + SO + "? options = null) => " + SS + ".DeserializeGeneratedSpan(data, options, static (s, o) => " + model.Name + ".ScribeReadFrom(s, o));");
         sb.AppendLine(indent + "}");
 
         foreach (var container in model.Containers)
@@ -1641,6 +1666,33 @@ public sealed class ScribeGenerator : IIncrementalGenerator
         }
     }
 
+    // Bulk element method names on ScribeWire (Default-format fixed-size
+    // primitive elements), or null when the per-element loop must be used.
+    private static string? BulkArrayMethod(GenMember member, TypeFacts element, bool read)
+    {
+        if (element.Kind != ScribeKind.Primitive || element.IsEnum || member.Options.Format != 0)
+        {
+            return null;
+        }
+
+        var prefix = read ? "Read" : "Write";
+        switch (member.ElementPrimitiveId)
+        {
+            case "int": return prefix + "Int32Array";
+            case "uint": return prefix + "UInt32Array";
+            case "long": return prefix + "Int64Array";
+            case "ulong": return prefix + "UInt64Array";
+            case "short": return prefix + "Int16Array";
+            case "ushort": return prefix + "UInt16Array";
+            case "float": return prefix + "SingleArray";
+            case "double": return prefix + "DoubleArray";
+            case "bool": return prefix + "BooleanArray";
+            case "sbyte": return prefix + "SByteArray";
+            case "byte": return read ? "ReadByteElements" : "WriteByteElements";
+            default: return null;
+        }
+    }
+
     private static void EmitWriteCollection(GenMember member, int index, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes)
     {
         var isArray = member.Facts.Kind == ScribeKind.Array;
@@ -1678,35 +1730,50 @@ public sealed class ScribeGenerator : IIncrementalGenerator
             sb.AppendLine(inner + SW + ".WriteCountPrefix(s, " + len + ", " + PrefixExpr(member) + ", " + EndianExpr(member) + ", \"" + member.Name + "\");");
         }
 
-        sb.AppendLine(inner + "foreach (var __e" + index + " in __m" + index + ")");
-        sb.AppendLine(inner + "{");
-        var body = inner + "    ";
-        if (element.Kind == ScribeKind.String)
+        var bulkWriteMethod = BulkArrayMethod(member, element, read: false);
+        if (bulkWriteMethod is not null)
         {
-            sb.AppendLine(body + SW + ".WriteStringElement(s, __e" + index + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + EncodingExpr(member) + ", \"" + member.Name + "\");");
-        }
-        else if (element.Kind == ScribeKind.Nested)
-        {
-            if (!member.ElementIsValueType)
-            {
-                sb.AppendLine(body + "if (__e" + index + " is null) throw new " + SX + "(\"Member '" + member.Name + "' contains a null element. Nested elements must be non-null when serializing.\");");
-            }
-
-            if (IsEmitted(emittedTypes, element.SelfSymbol))
-            {
-                sb.AppendLine(body + "__e" + index + ".ScribeWriteTo(s);");
-            }
-            else
-            {
-                sb.AppendLine(body + SS + ".Serialize(__e" + index + ", s);");
-            }
+            var spanExpr = isArray
+                ? "__m" + index
+                : "global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(__m" + index + ")";
+            var endianArg = bulkWriteMethod == "WriteBooleanArray" || bulkWriteMethod == "WriteSByteArray" || bulkWriteMethod == "WriteByteElements"
+                ? string.Empty
+                : ", " + EndianExpr(member);
+            sb.AppendLine(inner + SW + "." + bulkWriteMethod + "(s, " + spanExpr + endianArg + ");");
         }
         else
         {
-            sb.AppendLine(body + WriteElementPrimitiveExpr(member, element, "__e" + index, "s") + ";");
+            sb.AppendLine(inner + "foreach (var __e" + index + " in __m" + index + ")");
+            sb.AppendLine(inner + "{");
+            var body = inner + "    ";
+            if (element.Kind == ScribeKind.String)
+            {
+                sb.AppendLine(body + SW + ".WriteStringElement(s, __e" + index + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + EncodingExpr(member) + ", \"" + member.Name + "\");");
+            }
+            else if (element.Kind == ScribeKind.Nested)
+            {
+                if (!member.ElementIsValueType)
+                {
+                    sb.AppendLine(body + "if (__e" + index + " is null) throw new " + SX + "(\"Member '" + member.Name + "' contains a null element. Nested elements must be non-null when serializing.\");");
+                }
+
+                if (IsEmitted(emittedTypes, element.SelfSymbol))
+                {
+                    sb.AppendLine(body + "__e" + index + ".ScribeWriteTo(s);");
+                }
+                else
+                {
+                    sb.AppendLine(body + SS + ".Serialize(__e" + index + ", s);");
+                }
+            }
+            else
+            {
+                sb.AppendLine(body + WriteElementPrimitiveExpr(member, element, "__e" + index, "s") + ";");
+            }
+
+            sb.AppendLine(inner + "}");
         }
 
-        sb.AppendLine(inner + "}");
         sb.AppendLine(indent + "}");
     }
 
@@ -1966,7 +2033,22 @@ public sealed class ScribeGenerator : IIncrementalGenerator
             sb.AppendLine(indent + "int __c" + index + " = " + SW + ".ReadCountPrefix(s, " + PrefixExpr(member) + ", " + EndianExpr(member) + ", options, \"" + member.Name + "\");");
         }
 
-        if (isArray)
+        var bulkReadMethod = BulkArrayMethod(member, element, read: true);
+        if (bulkReadMethod is not null)
+        {
+            var endianArg = bulkReadMethod == "ReadBooleanArray" || bulkReadMethod == "ReadSByteArray" || bulkReadMethod == "ReadByteElements"
+                ? string.Empty
+                : ", " + EndianExpr(member);
+            if (isArray)
+            {
+                sb.AppendLine(indent + "__result.@" + member.Name + " = " + SW + "." + bulkReadMethod + "(s, __c" + index + endianArg + ");");
+            }
+            else
+            {
+                sb.AppendLine(indent + "__result.@" + member.Name + " = new global::System.Collections.Generic.List<" + itemType + ">(" + SW + "." + bulkReadMethod + "(s, __c" + index + endianArg + "));");
+            }
+        }
+        else if (isArray)
         {
             sb.AppendLine(indent + "var __a" + index + " = new " + itemType + "[__c" + index + "];");
             sb.AppendLine(indent + "for (int __i" + index + " = 0; __i" + index + " < __c" + index + "; __i" + index + "++)");

@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>streamscribe</ToolCommandName>
     <PackageId>StreamScribe.Tool</PackageId>
-    <Version>2.5.2</Version>
+    <Version>3.0.0</Version>
     <Description>StreamScribe protocol inspection and baseline checks.</Description>
     <PackageProjectUrl>https://github.com/mar3ksoftware/StreamScribe</PackageProjectUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>

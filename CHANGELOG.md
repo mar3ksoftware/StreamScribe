@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.0.0
+
+- Span-first fast paths: `Serialize`, `SerializeTo`, `Deserialize(byte[])` and
+  `Deserialize(ReadOnlyMemory<byte>)` now run over span/buffer contexts instead of
+  list-backed stream contexts — primitives are written directly into buffer spans
+  and decoded from the source memory with no input copy. `SerializeTo` stages
+  through a pooled buffer, so the destination is still untouched when serialization
+  fails. Custom converters are unchanged (`IWriteContext`/`IReadContext` are
+  implemented by the new contexts) and the wire format is unchanged — golden
+  vectors pass unmodified; 2.x data remains readable.
+- Generated span entry points: generated types now expose `ScribeSerialize()`,
+  `ScribeSerializeTo(IBufferWriter<byte>)`, `ScribeSerializeToSpan(Span<byte>)`,
+  `ScribeDeserialize(...)`, `ScribeDeserializeMemory(...)` and
+  `ScribeDeserializeSpan(...)` over the span contexts (previously generated
+  code only accepted stream contexts). Length-prefixed UTF-8 strings encode
+  directly into destination spans/write buffers, and memory-backed string
+  reads decode zero-copy. Wire format unchanged.
+- Span-first directional APIs: `ScribeSerializer.SerializeToSpan` /
+  `TrySerializeToSpan` write a value into a caller-provided span in a single
+  pass (no staging buffer), `GetSerializedSize` measures the exact encoded
+  length with a counting pass, and `Deserialize(ReadOnlySpan<byte>)` joins the
+  `byte[]`/`ReadOnlyMemory` overloads. Existing APIs are unchanged and benefit
+  too: pooled span contexts encode/decode primitive collections in bulk span
+  operations instead of per-element dispatch, and the reflection plans skip
+  their boxed element lists for concrete primitive arrays/lists.
+- `WriteVarUInt32` encodes into a single span write; the length-prefixed UTF-8
+  string writers encode short payloads on the stack without a heap array.
+- **Breaking:** dropped the `net8.0` target (end of life) and added `net11.0`. The
+  library now targets `net9.0;net10.0;net11.0` (the tool multi-targets
+  `net10.0;net11.0`). Consumers on `net8.0` stay on 2.5.x. The
+  `System.IO.Pipelines` package reference is also removed: on `net9.0` and later
+  it ships in the shared framework (the 8.0.0 package was pruned there, NU1510).
+
 ## 2.5.2
 
 - Packaging fix, again: the 2.5.0 and first 2.5.1 `StreamScribe` packages were produced without the Roslyn source generator (`analyzers/dotnet/cs/StreamScribe.Generators.dll`). The analyzer file was added to the package from a `BeforeTargets="GenerateNuspec"` target, which pack did not collect in this flow; it is now declared at evaluation time, and packing fails loudly if the generator DLL is missing. No code or wire-format changes versus 2.5.0/2.5.1.
