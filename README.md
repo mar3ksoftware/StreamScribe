@@ -65,7 +65,7 @@ the same frozen golden vectors:
 |---|---|---|---|
 | TypeScript | `@mar3ksoftware/streamscribe` (npm) | `npm install @mar3ksoftware/streamscribe` | [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) |
 | Python | `streamscribe` (PyPI) | `pip install streamscribe` | [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) |
-| Go | `github.com/mar3ksoftware/streamscribe-go/v3` (module) | `go get github.com/mar3ksoftware/streamscribe-go/v3` | [streamscribe-go](https://github.com/mar3ksoftware/streamscribe-go) |
+| Go | `github.com/mar3ksoftware/streamscribe-go/v3` (module) | `go get github.com/mar3ksoftware/streamscribe-go/v3` | [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) |
 
 - **TypeScript** — zero runtime dependencies; Node ≥ 18 and Bun ≥ 1.1 (the `bun` export
   condition resolves to the TypeScript sources directly). Full parity with this implementation,
@@ -751,7 +751,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path.
 - `samples/Compat230` — published-2.3.0 golden-bytes compatibility check (see its README).
 - `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
-- Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm), the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI), and the Go port in [streamscribe-go](https://github.com/mar3ksoftware/streamscribe-go) (`github.com/mar3ksoftware/streamscribe-go/v3`) — all byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
+- Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm), the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI), and the Go port in [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) (`github.com/mar3ksoftware/streamscribe-go/v3`) — all byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
 - `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.
 
