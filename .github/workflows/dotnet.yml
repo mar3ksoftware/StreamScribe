@@ -47,13 +47,18 @@ jobs:
         } finally {
           $zip.Dispose()
         }
+        Write-Host "Entries in $($pkg.Name):"
+        $entries | ForEach-Object { Write-Host "  $_" }
         if (-not ($entries -contains 'analyzers/dotnet/cs/StreamScribe.Generators.dll')) {
+          Write-Host "::error::Missing analyzers/dotnet/cs/StreamScribe.Generators.dll in $($pkg.Name)"
           throw 'Missing analyzers/dotnet/cs/StreamScribe.Generators.dll in ' + $pkg.Name
         }
-        if (-not (@($entries | Where-Object { $_ -like 'lib/net10.0/*' }).Count -ge 1) {
+        if (-not (@($entries | Where-Object { $_ -like 'lib/net10.0/*' }).Count -ge 1)) {
+          Write-Host "::error::Missing lib/net10.0 payload in $($pkg.Name)"
           throw 'Missing lib/net10.0 payload in ' + $pkg.Name
         }
-        if (-not (@($entries | Where-Object { $_ -like 'lib/net11.0/*' }).Count -ge 1) {
+        if (-not (@($entries | Where-Object { $_ -like 'lib/net11.0/*' }).Count -ge 1)) {
+          Write-Host "::error::Missing lib/net11.0 payload in $($pkg.Name)"
           throw 'Missing lib/net11.0 payload in ' + $pkg.Name
         }
         Write-Host "OK: $($pkg.Name) carries the generator and the target libs."
@@ -69,7 +74,9 @@ jobs:
       with:
         dotnet-version: '11.0.x'
     - name: Publish trimmed
-      run: dotnet publish samples/TrimSmoke/TrimSmoke.csproj -c Release -p:PublishTrimmed=true -o trimout
+      # ScribeSmokeTrim (not PublishTrimmed) on the command line: see the
+      # comment in samples/TrimSmoke/TrimSmoke.csproj (NETSDK1207).
+      run: dotnet publish samples/TrimSmoke/TrimSmoke.csproj -c Release -p:ScribeSmokeTrim=true -o trimout
     - name: Run
       run: ./trimout/TrimSmoke
 
@@ -86,15 +93,19 @@ jobs:
     - name: Publish tool
       run: dotnet publish tools/StreamScribe.Tool/StreamScribe.Tool.csproj -c Release -f net10.0 -o toolout
     - name: baseline compare smoke
-      shell: pwsh
+      # bash, not pwsh: pwsh on the runner treats a native command's
+      # non-zero exit as a terminating error, which would kill this script
+      # at the deliberately-failing comparison before the exit code can be
+      # checked. The `... && code=0 || code=$?` capture is -e-safe.
+      shell: bash
       run: |
-        Set-Content -Path old.txt -Value "Example.Doc.Title: 0`nExample.Doc.Level: 1" -NoNewline
-        Set-Content -Path new.txt -Value "Example.Doc.Level: 1`nExample.Doc.Title: 0" -NoNewline
+        printf 'Example.Doc.Title: 0\nExample.Doc.Level: 1' > old.txt
+        printf 'Example.Doc.Level: 1\nExample.Doc.Title: 0' > new.txt
         ./toolout/StreamScribe.Tool baseline compare old.txt new.txt
-        if ($LASTEXITCODE -ne 0) { throw 'Identical (reordered) baselines must compare equal' }
-        Set-Content -Path new.txt -Value "Example.Doc.Title: 7`nExample.Doc.Level: 1" -NoNewline
-        ./toolout/StreamScribe.Tool baseline compare old.txt new.txt
-        if ($LASTEXITCODE -ne 1) { throw 'Changed baseline must exit 1' }
+        printf 'Example.Doc.Title: 7\nExample.Doc.Level: 1' > new.txt
+        ./toolout/StreamScribe.Tool baseline compare old.txt new.txt && code=0 || code=$?
+        if [ "$code" -ne 1 ]; then echo "Changed baseline must exit 1 (got $code)"; exit 1; fi
+        echo "OK: baseline compare exit codes 0 (equal) / 1 (differ) verified."
 
   aot-smoke:
     needs: build
@@ -107,7 +118,9 @@ jobs:
       with:
         dotnet-version: '11.0.x'
     - name: Publish NativeAOT
-      run: dotnet publish samples/TrimSmoke/TrimSmoke.csproj -c Release -p:PublishAot=true -o aotout
+      # ScribeSmokeAot (not PublishAot) on the command line: see the
+      # comment in samples/TrimSmoke/TrimSmoke.csproj (NETSDK1207).
+      run: dotnet publish samples/TrimSmoke/TrimSmoke.csproj -c Release -p:ScribeSmokeAot=true -o aotout
     - name: Run
       run: ./aotout/TrimSmoke
 
