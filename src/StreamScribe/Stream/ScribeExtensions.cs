@@ -1,5 +1,6 @@
 using StreamScribe.Stream.Generic;
 
+using System.Buffers;
 using System.Runtime.Intrinsics.X86;
 using System.Text;
 
@@ -321,12 +322,16 @@ public static class ScribeExtensions
     public static IWriteContext Write7BitEncodedInt(this IWriteContext s, int value)
     {
         var v = (uint)value;
+        Span<byte> buffer = stackalloc byte[5];
+        var i = 0;
         while (v >= 0x80)
         {
-            s.WriteUInt8((byte)(v | 0x80));
+            buffer[i++] = (byte)(v | 0x80);
             v >>= 7;
         }
-        s.WriteUInt8((byte)v);
+
+        buffer[i++] = (byte)v;
+        s.WriteBytes(buffer[..i]);
         return s;
     }
 
@@ -354,12 +359,16 @@ public static class ScribeExtensions
     /// <returns>The write context.</returns>
     public static IWriteContext WriteVarUInt32(this IWriteContext s, uint value)
     {
+        Span<byte> buffer = stackalloc byte[5];
+        var i = 0;
         while (value >= 0x80)
         {
-            s.WriteUInt8((byte)(value | 0x80));
+            buffer[i++] = (byte)(value | 0x80);
             value >>= 7;
         }
-        s.WriteUInt8((byte)value);
+
+        buffer[i++] = (byte)value;
+        s.WriteBytes(buffer[..i]);
         return s;
     }
 
@@ -405,11 +414,11 @@ public static class ScribeExtensions
     public static IWriteContext WriteStringU8(this IWriteContext s, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var bytes = Encoding.UTF8.GetBytes(value);
-        if (bytes.Length > byte.MaxValue)
-            throw new ArgumentException($"UTF-8 payload is {bytes.Length} bytes, exceeds U8 max {byte.MaxValue}.", nameof(value));
-        s.WriteUInt8((byte)bytes.Length);
-        if (bytes.Length > 0) s.WriteBytes(bytes.AsSpan());
+        var byteCount = Encoding.UTF8.GetByteCount(value);
+        if (byteCount > byte.MaxValue)
+            throw new ArgumentException($"UTF-8 payload is {byteCount} bytes, exceeds U8 max {byte.MaxValue}.", nameof(value));
+        s.WriteUInt8((byte)byteCount);
+        WriteUtf8Payload(s, value, byteCount);
         return s;
     }
 
@@ -419,7 +428,10 @@ public static class ScribeExtensions
     public static string ReadStringU8(this IReadContext s)
     {
         var len = s.ReadUInt8();
-        return len == 0 ? string.Empty : Encoding.UTF8.GetString(s.ReadBytes(len).ToArray());
+        if (len == 0) return string.Empty;
+        return s is MemoryReadContext memory
+            ? Encoding.UTF8.GetString(memory.ReadSpanExact(len))
+            : Encoding.UTF8.GetString(s.ReadBytes(len).ToArray());
     }
 
     /// <summary>Write a length-prefixed UTF-8 string with 2-byte length.</summary>
@@ -430,11 +442,11 @@ public static class ScribeExtensions
     public static IWriteContext WriteStringU16(this IWriteContext s, string value, Endian endian = Endian.Little)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var bytes = Encoding.UTF8.GetBytes(value);
-        if (bytes.Length > ushort.MaxValue)
-            throw new ArgumentException($"UTF-8 payload is {bytes.Length} bytes, exceeds U16 max.", nameof(value));
-        s.WriteUInt16((ushort)bytes.Length, endian);
-        if (bytes.Length > 0) s.WriteBytes(bytes.AsSpan());
+        var byteCount = Encoding.UTF8.GetByteCount(value);
+        if (byteCount > ushort.MaxValue)
+            throw new ArgumentException($"UTF-8 payload is {byteCount} bytes, exceeds U16 max.", nameof(value));
+        s.WriteUInt16((ushort)byteCount, endian);
+        WriteUtf8Payload(s, value, byteCount);
         return s;
     }
 
@@ -445,7 +457,10 @@ public static class ScribeExtensions
     public static string ReadStringU16(this IReadContext s, Endian endian = Endian.Little)
     {
         var len = s.ReadUInt16(endian);
-        return len == 0 ? string.Empty : Encoding.UTF8.GetString(s.ReadBytes(len).ToArray());
+        if (len == 0) return string.Empty;
+        return s is MemoryReadContext memory
+            ? Encoding.UTF8.GetString(memory.ReadSpanExact(len))
+            : Encoding.UTF8.GetString(s.ReadBytes(len).ToArray());
     }
 
     /// <summary>Write a length-prefixed UTF-8 string with 4-byte length.</summary>
@@ -456,10 +471,54 @@ public static class ScribeExtensions
     public static IWriteContext WriteStringU32(this IWriteContext s, string value, Endian endian = Endian.Little)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var bytes = Encoding.UTF8.GetBytes(value);
-        s.WriteUInt32((uint)bytes.Length, endian);
-        if (bytes.Length > 0) s.WriteBytes(bytes.AsSpan());
+        var byteCount = Encoding.UTF8.GetByteCount(value);
+        s.WriteUInt32((uint)byteCount, endian);
+        WriteUtf8Payload(s, value, byteCount);
         return s;
+    }
+
+    // Encode without a heap array: span-backed contexts encode directly into
+    // the destination span; other contexts use a stack or pooled temporary.
+    // The byte count was already computed by the caller for the length prefix.
+    private static void WriteUtf8Payload(IWriteContext s, string value, int byteCount)
+    {
+        if (byteCount == 0)
+        {
+            return;
+        }
+
+        if (s is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(byteCount);
+            var written = Encoding.UTF8.GetBytes(value.AsSpan(), destination);
+            if (written != byteCount)
+            {
+                throw new InvalidOperationException($"UTF-8 encoding produced {written} bytes, expected {byteCount}.");
+            }
+
+            target.Advance(byteCount);
+            return;
+        }
+
+        if (byteCount <= 256)
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            var written = Encoding.UTF8.GetBytes(value.AsSpan(), buffer);
+            s.WriteBytes(buffer[..written]);
+        }
+        else
+        {
+            var rented = ArrayPool<byte>.Shared.Rent(byteCount);
+            try
+            {
+                var written = Encoding.UTF8.GetBytes(value.AsSpan(), rented.AsSpan(0, byteCount));
+                s.WriteBytes(rented.AsSpan(0, written));
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
     }
 
     /// <summary>Read a length-prefixed UTF-8 string with 4-byte length.</summary>
@@ -470,7 +529,10 @@ public static class ScribeExtensions
     {
         var len = s.ReadUInt32(endian);
         if (len > int.MaxValue) throw new FormatException($"String payload {len} exceeds max.");
-        return len == 0 ? string.Empty : Encoding.UTF8.GetString(s.ReadBytes((int)len).ToArray());
+        if (len == 0) return string.Empty;
+        return s is MemoryReadContext memory
+            ? Encoding.UTF8.GetString(memory.ReadSpanExact((int)len))
+            : Encoding.UTF8.GetString(s.ReadBytes((int)len).ToArray());
     }
 
     // ── Missing primitives ──

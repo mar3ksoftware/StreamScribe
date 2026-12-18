@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
+using StreamScribe.Stream.Generic;
 
 namespace StreamScribe.Serialization;
 
@@ -27,10 +28,11 @@ public static class ScribePipeFraming
     {
         ArgumentNullException.ThrowIfNull(destination);
         cancellationToken.ThrowIfCancellationRequested();
-        var payload = ScribeSerializer.Serialize(value);
-        BinaryPrimitives.WriteUInt32LittleEndian(destination.GetSpan(4), (uint)payload.Length);
+        using var payload = new PooledBufferWriter();
+        ScribeSerializer.SerializeTo(value, payload);
+        BinaryPrimitives.WriteUInt32LittleEndian(destination.GetSpan(4), (uint)payload.WrittenCount);
         destination.Advance(4);
-        destination.Write(payload.AsSpan());
+        destination.Write(payload.WrittenSpan);
         var flush = await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
         if (flush.IsCanceled)
         {

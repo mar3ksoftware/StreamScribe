@@ -1,7 +1,10 @@
 using StreamScribe.Stream;
 using StreamScribe.Stream.Generic;
 
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace StreamScribe.Serialization;
@@ -219,9 +222,9 @@ public static class ScribeWire
             return;
         }
 
-        var payload = runtimeEncoding.GetBytes(value);
         if (expectedCount >= 0)
         {
+            var payload = runtimeEncoding.GetBytes(value);
             if (payload.Length != expectedCount)
             {
                 throw new ScribeSerializationException(
@@ -236,7 +239,18 @@ public static class ScribeWire
             return;
         }
 
-        WriteLengthPrefixedBytes(stream, payload, prefix, endian, label);
+        if (encoding == ScribeTextEncoding.Utf8)
+        {
+            // Framed UTF-8 fast path: exact byte count for the prefix, then
+            // encode directly into the destination span (no heap payload).
+            var byteCount = Encoding.UTF8.GetByteCount(value);
+            WriteLengthPrefix(stream, byteCount, prefix, endian, label);
+            WriteUtf8PayloadDirect(stream, value, byteCount);
+            return;
+        }
+
+        var framedPayload = runtimeEncoding.GetBytes(value);
+        WriteLengthPrefixedBytes(stream, framedPayload, prefix, endian, label);
     }
 
     /// <summary>
@@ -286,7 +300,9 @@ public static class ScribeWire
             return string.Empty;
         }
 
-        return runtimeEncoding.GetString(stream.ReadBytes(length).ToArray());
+        return stream is MemoryReadContext memory
+            ? runtimeEncoding.GetString(memory.ReadSpanExact(length))
+            : runtimeEncoding.GetString(stream.ReadBytes(length).ToArray());
     }
 
     /// <summary>
@@ -307,6 +323,14 @@ public static class ScribeWire
         string label)
     {
         value ??= string.Empty;
+        if (encoding == ScribeTextEncoding.Utf8)
+        {
+            var byteCount = Encoding.UTF8.GetByteCount(value);
+            WriteLengthPrefix(stream, byteCount, prefix, endian, label);
+            WriteUtf8PayloadDirect(stream, value, byteCount);
+            return;
+        }
+
         var payload = ResolveEncoding(encoding, endian).GetBytes(value);
         WriteLengthPrefixedBytes(stream, payload, prefix, endian, label);
     }
@@ -335,7 +359,9 @@ public static class ScribeWire
             return string.Empty;
         }
 
-        return ResolveEncoding(encoding, endian).GetString(stream.ReadBytes(length).ToArray());
+        return stream is MemoryReadContext memory
+            ? ResolveEncoding(encoding, endian).GetString(memory.ReadSpanExact(length))
+            : ResolveEncoding(encoding, endian).GetString(stream.ReadBytes(length).ToArray());
     }
 
     /// <summary>
@@ -1088,41 +1114,666 @@ public static class ScribeWire
         Endian endian,
         string label)
     {
-        switch (prefix)
-        {
-            case ScribeLengthPrefix.U8:
-                if (payload.Length > byte.MaxValue)
-                {
-                    throw new ScribeSerializationException(
-                        $"Member '{label}' payload of {payload.Length} bytes exceeds the U8 length prefix maximum of {byte.MaxValue} bytes.");
-                }
-
-                stream.WriteUInt8((byte)payload.Length);
-                break;
-            case ScribeLengthPrefix.U16:
-                if (payload.Length > ushort.MaxValue)
-                {
-                    throw new ScribeSerializationException(
-                        $"Member '{label}' payload of {payload.Length} bytes exceeds the U16 length prefix maximum of {ushort.MaxValue} bytes.");
-                }
-
-                stream.WriteUInt16((ushort)payload.Length, endian);
-                break;
-            case ScribeLengthPrefix.U32:
-                stream.WriteUInt32((uint)payload.Length, endian);
-                break;
-            case ScribeLengthPrefix.VarUInt32:
-                stream.WriteVarUInt32((uint)payload.Length);
-                break;
-            default:
-                throw new ScribeSerializationException(
-                    $"Member '{label}' has no length prefix and no fixed size, so it cannot be framed.");
-        }
+        WriteLengthPrefix(stream, payload.Length, prefix, endian, label);
 
         if (payload.Length > 0)
         {
             stream.WriteBytes(payload.AsSpan());
         }
+    }
+
+    private static void WriteLengthPrefix(
+        IWriteContext stream,
+        int payloadLength,
+        ScribeLengthPrefix prefix,
+        Endian endian,
+        string label)
+    {
+        switch (prefix)
+        {
+            case ScribeLengthPrefix.U8:
+                if (payloadLength > byte.MaxValue)
+                {
+                    throw new ScribeSerializationException(
+                        $"Member '{label}' payload of {payloadLength} bytes exceeds the U8 length prefix maximum of {byte.MaxValue} bytes.");
+                }
+
+                stream.WriteUInt8((byte)payloadLength);
+                break;
+            case ScribeLengthPrefix.U16:
+                if (payloadLength > ushort.MaxValue)
+                {
+                    throw new ScribeSerializationException(
+                        $"Member '{label}' payload of {payloadLength} bytes exceeds the U16 length prefix maximum of {ushort.MaxValue} bytes.");
+                }
+
+                stream.WriteUInt16((ushort)payloadLength, endian);
+                break;
+            case ScribeLengthPrefix.U32:
+                stream.WriteUInt32((uint)payloadLength, endian);
+                break;
+            case ScribeLengthPrefix.VarUInt32:
+                stream.WriteVarUInt32((uint)payloadLength);
+                break;
+            default:
+                throw new ScribeSerializationException(
+                    $"Member '{label}' has no length prefix and no fixed size, so it cannot be framed.");
+        }
+    }
+
+    // Encodes a UTF-8 payload whose exact byte count is already known (it was
+    // computed for the length prefix). Span-backed contexts encode in place;
+    // other contexts fall back to a stack or pooled temporary.
+    private static void WriteUtf8PayloadDirect(IWriteContext stream, string value, int byteCount)
+    {
+        if (byteCount == 0)
+        {
+            return;
+        }
+
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(byteCount);
+            var written = Encoding.UTF8.GetBytes(value.AsSpan(), destination);
+            if (written != byteCount)
+            {
+                throw new InvalidOperationException($"UTF-8 encoding produced {written} bytes, expected {byteCount}.");
+            }
+
+            target.Advance(byteCount);
+            return;
+        }
+
+        if (byteCount <= 256)
+        {
+            Span<byte> buffer = stackalloc byte[256];
+            var written = Encoding.UTF8.GetBytes(value.AsSpan(), buffer);
+            stream.WriteBytes(buffer[..written]);
+            return;
+        }
+
+        var rented = ArrayPool<byte>.Shared.Rent(byteCount);
+        try
+        {
+            var written = Encoding.UTF8.GetBytes(value.AsSpan(), rented.AsSpan(0, byteCount));
+            stream.WriteBytes(rented.AsSpan(0, written));
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    // ── Bulk fixed-size element arrays (Default format, no per-element framing) ──
+    // Span-backed contexts encode/decode the whole run in one span operation;
+    // other contexts fall back to per-element writes/reads. Byte-identical to
+    // looping the single-element writers.
+
+    /// <summary>Writes <see cref="int"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteInt32Array(IWriteContext stream, ReadOnlySpan<int> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(int));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(destination.Slice(i * sizeof(int)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt32BigEndian(destination.Slice(i * sizeof(int)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(int));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteInt32(value, endian);
+    }
+
+    /// <summary>Writes <see cref="uint"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteUInt32Array(IWriteContext stream, ReadOnlySpan<uint> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(uint));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt32LittleEndian(destination.Slice(i * sizeof(uint)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt32BigEndian(destination.Slice(i * sizeof(uint)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(uint));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteUInt32(value, endian);
+    }
+
+    /// <summary>Writes <see cref="long"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteInt64Array(IWriteContext stream, ReadOnlySpan<long> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(long));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt64LittleEndian(destination.Slice(i * sizeof(long)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt64BigEndian(destination.Slice(i * sizeof(long)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(long));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteInt64(value, endian);
+    }
+
+    /// <summary>Writes <see cref="ulong"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteUInt64Array(IWriteContext stream, ReadOnlySpan<ulong> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(ulong));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(destination.Slice(i * sizeof(ulong)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt64BigEndian(destination.Slice(i * sizeof(ulong)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(ulong));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteUInt64(value, endian);
+    }
+
+    /// <summary>Writes <see cref="short"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteInt16Array(IWriteContext stream, ReadOnlySpan<short> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(short));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt16LittleEndian(destination.Slice(i * sizeof(short)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt16BigEndian(destination.Slice(i * sizeof(short)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(short));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteInt16(value, endian);
+    }
+
+    /// <summary>Writes <see cref="ushort"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteUInt16Array(IWriteContext stream, ReadOnlySpan<ushort> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(ushort));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt16LittleEndian(destination.Slice(i * sizeof(ushort)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt16BigEndian(destination.Slice(i * sizeof(ushort)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(ushort));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteUInt16(value, endian);
+    }
+
+    /// <summary>Writes <see cref="float"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteSingleArray(IWriteContext stream, ReadOnlySpan<float> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(float));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(i * sizeof(float)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteSingleBigEndian(destination.Slice(i * sizeof(float)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(float));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteSingle(value, endian);
+    }
+
+    /// <summary>Writes <see cref="double"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    /// <param name="endian">The byte order.</param>
+    public static void WriteDoubleArray(IWriteContext stream, ReadOnlySpan<double> values, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length * sizeof(double));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteDoubleLittleEndian(destination.Slice(i * sizeof(double)), values[i]);
+            }
+            else
+            {
+                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteDoubleBigEndian(destination.Slice(i * sizeof(double)), values[i]);
+            }
+
+            target.Advance(values.Length * sizeof(double));
+            return;
+        }
+
+        foreach (var value in values) stream.WriteDouble(value, endian);
+    }
+
+    /// <summary>Writes <see cref="bool"/> elements (one byte each) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    public static void WriteBooleanArray(IWriteContext stream, ReadOnlySpan<bool> values)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length);
+            for (var i = 0; i < values.Length; i++) destination[i] = values[i] ? (byte)1 : (byte)0;
+            target.Advance(values.Length);
+            return;
+        }
+
+        foreach (var value in values) stream.WriteBoolean(value);
+    }
+
+    /// <summary>Writes <see cref="sbyte"/> elements (one byte each) with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    public static void WriteSByteArray(IWriteContext stream, ReadOnlySpan<sbyte> values)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length);
+            MemoryMarshal.AsBytes(values).CopyTo(destination);
+            target.Advance(values.Length);
+            return;
+        }
+
+        foreach (var value in values) stream.WriteInt8(value);
+    }
+
+    /// <summary>Writes <see cref="byte"/> elements with no per-element framing.</summary>
+    /// <param name="stream">The stream to write to.</param>
+    /// <param name="values">The elements to write.</param>
+    public static void WriteByteElements(IWriteContext stream, ReadOnlySpan<byte> values)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (values.IsEmpty) return;
+        if (stream is ISpanWriteTarget target)
+        {
+            var destination = target.GetSpan(values.Length);
+            values.CopyTo(destination);
+            target.Advance(values.Length);
+            return;
+        }
+
+        foreach (var value in values) stream.WriteUInt8(value);
+    }
+
+    /// <summary>Reads <see cref="int"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static int[] ReadInt32Array(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new int[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(int));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadInt32LittleEndian(span.Slice(i * sizeof(int)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadInt32BigEndian(span.Slice(i * sizeof(int)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadInt32(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="uint"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static uint[] ReadUInt32Array(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new uint[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(uint));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(i * sizeof(uint)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadUInt32BigEndian(span.Slice(i * sizeof(uint)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadUInt32(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="long"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static long[] ReadInt64Array(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new long[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(long));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadInt64LittleEndian(span.Slice(i * sizeof(long)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadInt64BigEndian(span.Slice(i * sizeof(long)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadInt64(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="ulong"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static ulong[] ReadUInt64Array(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new ulong[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(ulong));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(i * sizeof(ulong)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadUInt64BigEndian(span.Slice(i * sizeof(ulong)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadUInt64(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="short"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static short[] ReadInt16Array(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new short[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(short));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadInt16LittleEndian(span.Slice(i * sizeof(short)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadInt16BigEndian(span.Slice(i * sizeof(short)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadInt16(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="ushort"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static ushort[] ReadUInt16Array(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new ushort[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(ushort));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(i * sizeof(ushort)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadUInt16BigEndian(span.Slice(i * sizeof(ushort)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadUInt16(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="float"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static float[] ReadSingleArray(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new float[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(float));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(i * sizeof(float)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadSingleBigEndian(span.Slice(i * sizeof(float)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadSingle(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="double"/> elements (fixed-size, Default format) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <param name="endian">The byte order.</param>
+    /// <returns>The decoded elements.</returns>
+    public static double[] ReadDoubleArray(IReadContext stream, int count, Endian endian)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new double[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count * sizeof(double));
+            if (endian == Endian.Little)
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadDoubleLittleEndian(span.Slice(i * sizeof(double)));
+            }
+            else
+            {
+                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadDoubleBigEndian(span.Slice(i * sizeof(double)));
+            }
+
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadDouble(endian);
+        return result;
+    }
+
+    /// <summary>Reads <see cref="bool"/> elements (one byte each) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <returns>The decoded elements.</returns>
+    public static bool[] ReadBooleanArray(IReadContext stream, int count)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        var result = new bool[count];
+        if (count == 0) return result;
+        if (stream is MemoryReadContext memory)
+        {
+            var span = memory.ReadSpanExact(count);
+            for (var i = 0; i < count; i++) result[i] = span[i] != 0;
+            return result;
+        }
+
+        for (var i = 0; i < count; i++) result[i] = stream.ReadBoolean();
+        return result;
+    }
+
+    /// <summary>Reads <see cref="sbyte"/> elements (one byte each) with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <returns>The decoded elements.</returns>
+    public static sbyte[] ReadSByteArray(IReadContext stream, int count)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) return [];
+        if (stream is MemoryReadContext memory)
+        {
+            return MemoryMarshal.Cast<byte, sbyte>(memory.ReadSpanExact(count)).ToArray();
+        }
+
+        var result = new sbyte[count];
+        for (var i = 0; i < count; i++) result[i] = stream.ReadInt8();
+        return result;
+    }
+
+    /// <summary>Reads <see cref="byte"/> elements with no per-element framing.</summary>
+    /// <param name="stream">The stream to read from.</param>
+    /// <param name="count">The element count.</param>
+    /// <returns>The decoded elements.</returns>
+    public static byte[] ReadByteElements(IReadContext stream, int count)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
+        if (count == 0) return [];
+        if (stream is MemoryReadContext memory)
+        {
+            return memory.ReadSpanExact(count).ToArray();
+        }
+
+        return stream.ReadBytes(count).ToArray();
     }
 
     private static void WriteFixedBytes(IWriteContext stream, byte[] payload, int fixedLength)
