@@ -1,5 +1,10 @@
 # StreamScribe
 
+[![NuGet](https://img.shields.io/nuget/v/StreamScribe)](https://www.nuget.org/packages/StreamScribe)
+[![npm](https://img.shields.io/npm/v/@mar3ksoftware/streamscribe)](https://www.npmjs.com/package/@mar3ksoftware/streamscribe)
+[![PyPI](https://img.shields.io/pypi/v/streamscribe)](https://pypi.org/project/streamscribe/)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE.txt)
+
 StreamScribe is a .NET binary I/O toolkit: zero-copy streams with explicit endianness, plus an attribute-driven serializer that turns annotated classes and structs into compact binary protocols — with a Roslyn source generator for trim-safe, allocation-lean code paths.
 
 Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data serialized with 2.x can be read by 3.0 and vice versa. If you come from v1, see [MIGRATION-v2.md](MIGRATION-v2.md); for release history, see [CHANGELOG.md](CHANGELOG.md).
@@ -7,6 +12,7 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
 ## Contents
 
 - [Installation](#installation)
+- [Ports in other languages](#ports-in-other-languages)
 - [Quick start](#quick-start)
 - [Streams](#streams)
   - [Creating streams](#creating-streams)
@@ -46,6 +52,28 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
 ```sh
 dotnet add package StreamScribe --version 3.0.0
 ```
+
+## Ports in other languages
+
+StreamScribe's wire format is shared across languages — a .NET service and a port in another
+language speaking the same model exchange identical bytes in both directions. This repo
+(`docs/WIRE-SPEC.md` + the golden vectors under `tests/StreamScribe.Tests/WireVectors/`) is the
+source of truth for the format; each port is its own library and repository, verified against
+the same frozen golden vectors:
+
+| Port | Package | Install | Repository |
+|---|---|---|---|
+| TypeScript | `@mar3ksoftware/streamscribe` (npm) | `npm install @mar3ksoftware/streamscribe` | [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) |
+| Python | `streamscribe` (PyPI) | `pip install streamscribe` | [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) |
+
+- **TypeScript** — zero runtime dependencies; Node ≥ 18 and Bun ≥ 1.1 (the `bun` export
+  condition resolves to the TypeScript sources directly). Full parity with this implementation,
+  including framing, converters, baselines, and schema export. A minimal reference decoder also
+  lives in [`samples/CrossLanguage/TypeScript`](samples/CrossLanguage/TypeScript).
+- **Python** — zero runtime dependencies; Python ≥ 3.9, with an optional `brotli` extra
+  (`pip install "streamscribe[brotli]"`) enabling the Brotli converter. Models are data
+  definitions (`define_model`) or `@scribe_model` dataclasses; all six .NET layout-hash
+  goldens and the G1–G8 wire vectors reproduce byte-identically.
 
 ## Quick start
 
@@ -714,7 +742,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path.
 - `samples/Compat230` — published-2.3.0 golden-bytes compatibility check (see its README).
 - `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
-- `typescript` is not in this repo: the TypeScript port lives in its own repository, [StreamScribe-TypeScript](https://github.com/mar3ksoftware/StreamScribe-TypeScript) (`@mar3ksoftware/streamscribe` on npm), byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors).
+- Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm) and the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI) — both byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
 - `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.
 

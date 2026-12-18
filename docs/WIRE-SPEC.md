@@ -197,9 +197,9 @@ present in a message are skipped exactly like unknown entries.
 ## 15. Non-goals (future work)
 
 Cross-language libraries: each language port is its own library and
-repository — TypeScript: [StreamScribe-TypeScript](https://github.com/mar3ksoftware/StreamScribe-TypeScript)
-(npm `@mar3ksoftware/streamscribe`, 3.0); Python is planned next as its own
-repo. This repo remains the source of truth for the format (this document +
+repository — TypeScript: [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript)
+(npm `@mar3ksoftware/streamscribe`, 3.0); Python: [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python)
+(PyPI `streamscribe`, 3.0). This repo remains the source of truth for the format (this document +
 the golden vectors); ports copy the vectors as fixtures and must never
 change the format independently. (A minimal hand-written decoder sample
 also lives in `samples/CrossLanguage/TypeScript`.)
