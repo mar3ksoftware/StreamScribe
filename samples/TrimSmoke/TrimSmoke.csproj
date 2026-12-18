@@ -8,6 +8,22 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!-- Opt in from CI with -p:ScribeSmokeTrim=true / -p:ScribeSmokeAot=true.
+       Do NOT pass -p:PublishTrimmed=true / -p:PublishAot=true on the command
+       line: command-line properties are global and get forced onto every
+       referenced project, including the netstandard2.0 Roslyn component
+       (StreamScribe.Generators). The SDK then fails the publish with
+       NETSDK1207 ("Ahead-of-time compilation is not supported for the target
+       framework") on the Generators project (dotnet/sdk#37228). Setting the
+       properties here keeps them local to this entry project; referenced
+       projects never see them. -->
+  <PropertyGroup Condition="'$(ScribeSmokeTrim)' == 'true'">
+    <PublishTrimmed>true</PublishTrimmed>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ScribeSmokeAot)' == 'true'">
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\StreamScribe\StreamScribe.csproj" />
   </ItemGroup>
