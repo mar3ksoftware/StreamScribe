@@ -5,22 +5,23 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <NuGetAudit>true</NuGetAudit>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>StreamScribe.Benchmarks</RootNamespace>
+    <Version>3.2.0</Version>
+    <!-- Benchmarks are run on demand (see README.md); the comparison benchmarks
+         reference MemoryPack/MessagePack/protobuf-net for head-to-head runs. -->
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="BenchmarkDotNet" Version="0.15.0" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageReference Include="MemoryPack" Version="1.22.0" />
     <PackageReference Include="MessagePack" Version="4.1.1" />
-    <PackageReference Include="protobuf-net" Version="3.4.52" />
+    <PackageReference Include="protobuf-net" Version="3.4.57" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\StreamScribe\StreamScribe.csproj" />
-  </ItemGroup>
-
-  <!-- Run the source generator for the ScribePlayer comparison model. -->
-  <ItemGroup>
+    <!-- Analyzer only: enables the generated ScribeWriteTo/ScribeReadFrom path. -->
     <ProjectReference Include="..\..\src\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
   </ItemGroup>
 

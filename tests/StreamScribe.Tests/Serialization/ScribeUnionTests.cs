@@ -28,6 +28,26 @@ internal sealed partial class Rect : Shape
     [ScribeField(1)] public int Height { get; set; }
 }
 
+[ScribeSerializable]
+internal sealed partial class ShapeHolder
+{
+    [ScribeField(0)] public int Id { get; set; }
+
+    [ScribeField(1)] public Shape Payload { get; set; } = new Circle();
+
+    [ScribeField(2)] public int Tail { get; set; }
+}
+
+[ScribeSerializable]
+internal sealed class ShapeHolderReflection
+{
+    [ScribeField(0)] public int Id { get; set; }
+
+    [ScribeField(1)] public Shape Payload { get; set; } = new Circle();
+
+    [ScribeField(2)] public int Tail { get; set; }
+}
+
 internal sealed class Triangle : Shape
 {
 }
@@ -100,6 +120,40 @@ public sealed class ScribeUnionTests
         var back = Assert.IsType<Rect>(ScribeSerializer.Deserialize<Shape>(reflection));
         Assert.Equal(3, back.Width);
         Assert.Equal(4, back.Height);
+    }
+
+    [Fact]
+    public void Union_Member_Roundtrips_Through_Generated_Holder()
+    {
+        var holder = new ShapeHolder { Id = 9, Payload = new Rect { Width = 3, Height = 4 }, Tail = -2 };
+        var reflection = ScribeSerializer.Serialize<ShapeHolder>(holder);
+
+        using var stream = StreamBuilder.CreateMutable();
+        typeof(ShapeHolder).GetMethod("ScribeWriteTo", AnyInstance)!.Invoke(holder, new object[] { stream });
+        Assert.Equal(reflection, stream.ToArraySafe());
+
+        var generated = ShapeHolder.ScribeReadFrom(StreamBuilder.CreateImmutable(reflection));
+        Assert.Equal(9, generated.Id);
+        var rect = Assert.IsType<Rect>(generated.Payload);
+        Assert.Equal(3, rect.Width);
+        Assert.Equal(4, rect.Height);
+        Assert.Equal(-2, generated.Tail);
+
+        var back = ScribeSerializer.Deserialize<ShapeHolder>(reflection);
+        Assert.Equal(-2, back.Tail);
+        Assert.IsType<Rect>(back.Payload);
+    }
+
+    [Fact]
+    public void Union_Member_Roundtrips_Through_Reflection_Holder()
+    {
+        var holder = new ShapeHolderReflection { Id = 9, Payload = new Circle { Radius = 5 }, Tail = 7 };
+        var bytes = ScribeSerializer.Serialize<ShapeHolderReflection>(holder);
+
+        var back = ScribeSerializer.Deserialize<ShapeHolderReflection>(bytes);
+        Assert.Equal(9, back.Id);
+        Assert.Equal(5, Assert.IsType<Circle>(back.Payload).Radius);
+        Assert.Equal(7, back.Tail);
     }
 
     [Fact]

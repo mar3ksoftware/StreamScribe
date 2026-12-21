@@ -1,0 +1,469 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="StreamScribe.Studio.Views.MainWindow"
+        Title="StreamScribe Studio"
+        Width="1440" Height="880" MinWidth="1020" MinHeight="600"
+        Background="#1B1B1E"
+        Foreground="#E8E8EA"
+        FontFamily="Inter, Segoe UI, -apple-system, Helvetica Neue, Arial, sans-serif"
+        FontSize="13">
+    <Window.Resources>
+        <SolidColorBrush x:Key="PanelBrush">#232327</SolidColorBrush>
+        <SolidColorBrush x:Key="PanelHeaderBrush">#2B2B30</SolidColorBrush>
+        <SolidColorBrush x:Key="BorderBrush">#3C3C42</SolidColorBrush>
+        <SolidColorBrush x:Key="MutedBrush">#9C9CA3</SolidColorBrush>
+        <SolidColorBrush x:Key="ControlBrush">#303034</SolidColorBrush>
+        <SolidColorBrush x:Key="AccentBrush">#0E639C</SolidColorBrush>
+        <SolidColorBrush x:Key="AccentHoverBrush">#1578BE</SolidColorBrush>
+    </Window.Resources>
+    <Window.Styles>
+        <Style Selector="Menu">
+            <Setter Property="Background" Value="#252529" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Padding" Value="11,5" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{StaticResource ControlBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#E8E8EA" />
+            <Setter Property="MinHeight" Value="30" />
+        </Style>
+        <Style Selector="Button:pointerover">
+            <Setter Property="Background" Value="#3D3D43" />
+        </Style>
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.accent:pointerover">
+            <Setter Property="Background" Value="{StaticResource AccentHoverBrush}" />
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{StaticResource ControlBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Foreground" Value="#E8E8EA" />
+        </Style>
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="{StaticResource ControlBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Foreground" Value="#E8E8EA" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#7E7E85" />
+        </Style>
+        <Style Selector="TextBlock.paneTitle">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#D9D9DE" />
+        </Style>
+        <Style Selector="ListBox">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, JetBrains Mono, Consolas, Menlo, monospace" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="Margin" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="ListBoxItem:selected">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="Cascadia Mono, JetBrains Mono, Consolas, Menlo, monospace" />
+        </Style>
+        <Style Selector="TextBlock.offset">
+            <Setter Property="FontFamily" Value="Cascadia Mono, JetBrains Mono, Consolas, Menlo, monospace" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="#7E7E85" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.detail">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="#A9A9B1" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style Selector="ListBoxItem:selected TextBlock.detail">
+            <Setter Property="Foreground" Value="#CFE6F7" />
+        </Style>
+        <Style Selector="ListBoxItem:selected TextBlock.offset">
+            <Setter Property="Foreground" Value="#BFD9EE" />
+        </Style>
+    </Window.Styles>
+
+    <DockPanel>
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_File">
+                <MenuItem Header="Open _model assembly…" ToolTip.Tip="DLL containing your [ScribeSerializable] model types (e.g. your app's Release build output folder's main DLL)" Click="OnOpenAssembly" />
+                <MenuItem Header="Open _capture…" ToolTip.Tip="Load a capture file (raw framed or tagged bytes) and scan it with the selected model type." Click="OnOpenCapture" />
+                <MenuItem Header="_Tail capture file…" ToolTip.Tip="Start tailing a growing capture file live: appended bytes are scanned as they arrive." Click="OnTailCaptureFile" />
+                <MenuItem Header="Load _demo capture" ToolTip.Tip="Generate the built-in demo capture (20 DemoPacket + 6 DemoTelemetry frames) from the demo models — no files needed." Click="OnLoadDemo" />
+                <MenuItem Header="Recent files" x:Name="RecentMenu" ToolTip.Tip="Files you opened recently (persisted between runs): assemblies, captures, pcaps and sessions. Click to reopen." />
+                <MenuItem Header="Clear recent files" ToolTip.Tip="Forget the recent-files list." Click="OnClearRecent" />
+                <MenuItem Header="Open _pcap/pcapng…" ToolTip.Tip="Load a packet capture: TCP/UDP payloads are extracted (Ethernet/raw IP) and concatenated, then scanned with the selected framing. Skipped packets (non-IP, fragmented) are counted in the status line." Click="OnOpenPcap" />
+                <MenuItem Header="Tail _pcap/pcapng file…" ToolTip.Tip="Tail a growing pcap/pcapng file (e.g. written by dumpcap/tshark): payloads are re-read as packets arrive and frame packet times are shown (pkt #n @time)." Click="OnTailPcap" />
+                <Separator />
+                <MenuItem Header="Import JSON _schema…" ToolTip.Tip="Generate a starting-point C# model ([ScribeSerializable] classes) from a JSON Schema file (e.g. one produced by ScribeSchema.ToJsonSchema). Shown syntax-highlighted in the Decoded pane — copy or retype it into your project, then review framing details JSON Schema cannot express." Click="OnImportSchema" />
+                <Separator />
+                <MenuItem Header="Open _session/share…" ToolTip.Tip="Restore a Studio session or share payload: assembly, type, capture, framing options, bookmarks and notes." Click="OnOpenSession" />
+                <MenuItem Header="_Save session…" ToolTip.Tip="Save the current assembly, type, capture source, framing options, bookmarks and notes as a JSON session file you can reopen later." Click="OnSaveSession" />
+                <MenuItem Header="Open share _file…" ToolTip.Tip="Open a share payload file (capture embedded) produced by Tools → Save share file…. Same loader as sessions." Click="OnOpenShare" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="OnExit" />
+            </MenuItem>
+            <MenuItem Header="_Tools">
+                <MenuItem Header="Verify _baseline…" ToolTip.Tip="Check the selected type against a saved ScribeBaseline.txt; drift is listed in the Decoded members pane." Click="OnVerifyBaseline" />
+                <MenuItem Header="_Dump baseline to…" ToolTip.Tip="Write the selected type's wire baseline (member orders + union cases) to a file for source control." Click="OnDumpBaseline" />
+                <Separator />
+                <MenuItem Header="_Auto-detect framing" ToolTip.Tip="Try all length-prefix widths (U32/U16/U8) and byte orders against the capture and select the combination with the most complete frames (ties: most bytes covered)." Click="OnAutoDetectFraming" />
+                <Separator />
+                <MenuItem Header="_Export decoded frames (JSON)…" ToolTip.Tip="Write every frame/field with its decoded members (paths, descriptions, previews, offsets) to a JSON file." Click="OnExportFramesJson" />
+                <MenuItem Header="Export decoded frames (CS_V)…" ToolTip.Tip="Write every decoded member of every frame/field as CSV rows (frame, offset, length, path, description, preview) — handy for spreadsheets and scripts." Click="OnExportFramesCsv" />
+                <Separator />
+                <MenuItem Header="Copy payload as _C# array" ToolTip.Tip="Copy the selected payload as a C# array literal: new byte[] { 0x5C, … }." Click="OnCopyPayloadCSharp" />
+                <MenuItem Header="Copy payload as _Rust array" ToolTip.Tip="Copy the selected payload as a Rust byte vector literal: vec![0x5cu8, …]." Click="OnCopyPayloadRust" />
+                <MenuItem Header="Copy payload as _Python bytes" ToolTip.Tip="Copy the selected payload as a Python bytes literal: b'\\x5c…'." Click="OnCopyPayloadPython" />
+                <Separator />
+                <MenuItem Header="Copy schema to _clipboard" ToolTip.Tip="Generate the selected type's schema (format = the JSON/TypeScript/Python/Go/Rust/Dart/Kotlin selector) and copy it to the clipboard." Click="OnCopySchema" />
+                <MenuItem Header="Save schema to _file…" ToolTip.Tip="Generate the selected type's schema and save it to a file (schema.json/.ts/.py/.go/.rs/.dart/.kt by selected format)." Click="OnSaveSchema" />
+                <Separator />
+                <MenuItem Header="_Compare with capture…" ToolTip.Tip="Load a second capture file to diff against the current one (byte-level; framing differences included)." Click="OnCompareCapture" />
+                <MenuItem Header="Show capture _diff" ToolTip.Tip="Byte-level diff between the current capture and the compare capture, plus frame counts and the selected frame's payload diff. Lands in the Decoded members pane." Click="OnShowCaptureDiff" />
+                <MenuItem Header="_Clear capture comparison" ToolTip.Tip="Forget the loaded compare capture." Click="OnClearCompare" />
+                <Separator />
+                <MenuItem Header="_Watch selected member" ToolTip.Tip="Decode every frame/field and list the selected member's value in each — spot drift, spikes and stuck counters at a glance." Click="OnWatchMember" />
+                <MenuItem Header="Capture _statistics" ToolTip.Tip="Frame-size min/max/avg, a size histogram, and the selected member's value counts across the capture." Click="OnCaptureStats" />
+                <MenuItem Header="_Timeline chart" ToolTip.Tip="Text timeline of payload sizes (one bar per frame/field, sampled to ~200 rows) — see bursts and gaps in the stream." Click="OnTimeline" />
+                <MenuItem Header="Chart selected _member (numeric)" ToolTip.Tip="Plot the selected member's numeric values across frames/fields as a text chart (sparkline + axis plot) in the Decoded pane — pairs with Watch for trend/spike hunting." Click="OnChartMember" />
+                <Separator />
+                <MenuItem Header="_Edit selected payload bytes…" ToolTip.Tip="Rewrite the selected payload's bytes as hex; applying splices them into the capture and rescans (live re-decode). Edits are tracked and revertible." Click="OnToggleHexEditor" />
+                <MenuItem Header="Show hex _edits" ToolTip.Tip="List the hex edits made to this capture (Tools → Edit selected payload bytes…)." Click="OnShowEdits" />
+                <MenuItem Header="_Revert hex edits" ToolTip.Tip="Restore the capture captured before the first hex edit and clear the edit log." Click="OnRevertEdits" />
+                <Separator />
+                <MenuItem Header="_Send frame…" ToolTip.Tip="Craft bytes as hex and send them verbatim over TCP (host:port) or serial (selected port/baud). Prefilled with the selected payload." Click="OnToggleSendEditor" />
+                <Separator />
+                <MenuItem Header="_Run JS dissector…" ToolTip.Tip="Run a JavaScript dissector script over the selected payload. Globals: bytes (int array), hex, length. Report fields with entry(path, offset, length, description, preview) or marker(path, description). Rows land in the Decoded pane with hex highlighting." Click="OnRunJsDissector" />
+                <Separator />
+                <MenuItem Header="Copy share payload to _clipboard" ToolTip.Tip="Copy a share payload (capture bytes embedded, plus type/framing/bookmarks/notes) as JSON text to the clipboard. Anyone can open it via File → Open session/share… — no server involved." Click="OnCopyShare" />
+                <MenuItem Header="Save _share file…" ToolTip.Tip="Save a share payload file (capture embedded as base64) to hand to a teammate; they open it with File → Open share file…" Click="OnSaveShare" />
+                <Separator />
+                <MenuItem Header="Toggle _light/dark theme" ToolTip.Tip="Switch between the dark and light Fluent theme. Your choice is remembered for the next run." Click="OnToggleTheme" />
+            </MenuItem>
+        </Menu>
+
+        <Border DockPanel.Dock="Bottom"
+                Background="#252529" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0"
+                Padding="12,7">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <Border Grid.Column="0" Width="4" CornerRadius="2" Background="{StaticResource AccentBrush}" />
+                <TextBlock Grid.Column="1" Text="{Binding StatusText}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top" Margin="12,10,12,0"
+                Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                CornerRadius="8" Padding="12">
+            <StackPanel Spacing="9">
+                <Grid ColumnDefinitions="Auto,240,Auto,*,Auto,*" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="label" Text="Model assembly" ToolTip.Tip="Assembly containing your [ScribeSerializable] model types. Load one via File → Open model assembly…, or use the built-in demo types." />
+                    <TextBlock Grid.Column="1" Text="{Binding AssemblyPath}" ToolTip.Tip="{Binding AssemblyPath}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Grid.Column="2" Classes="label" Text="Type" />
+                    <ComboBox Grid.Column="3" ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType}" HorizontalAlignment="Stretch"
+                              ToolTip.Tip="Model type captures are decoded as. Populated from the loaded assembly (File → Open model assembly…) or the built-in demo types." />
+                    <TextBlock Grid.Column="4" Classes="label" Text="Capture" ToolTip.Tip="Capture being inspected: a file (File → Open capture…), the built-in demo, or a running live source." />
+                    <TextBlock Grid.Column="5" Text="{Binding CapturePath}" ToolTip.Tip="{Binding CapturePath}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,150,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="label" Text="Shape" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding CaptureModes}" SelectedItem="{Binding SelectedCaptureMode}"
+                              ToolTip.Tip="How the capture bytes are structured: length-prefixed Frames, or a single Tagged-fields envelope message." />
+                    <TextBlock Grid.Column="2" Classes="label" Text="Frame prefix" IsVisible="{Binding FramesVisible}" />
+                    <ComboBox Grid.Column="3" ItemsSource="{Binding Prefixes}" SelectedItem="{Binding SelectedPrefix}" MinWidth="92" IsVisible="{Binding FramesVisible}"
+                              ToolTip.Tip="Width of each frame's length prefix (U8/U16/U32). Must match the sender; the default is U32 little-endian." />
+                    <ComboBox Grid.Column="4" ItemsSource="{Binding Endians}" SelectedItem="{Binding SelectedEndian}" MinWidth="92" IsVisible="{Binding FramesVisible}"
+                              ToolTip.Tip="Byte order of the U16/U32 length prefix (ignored for U8). Must match the sender." />
+                    <Button Grid.Column="5" Content="Rescan (F5)" Click="OnRescan"
+                            ToolTip.Tip="Re-scan the current capture with the options above, keeping the current selection where possible. (F5)" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,170,*,Auto,Auto,Auto,150,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="label" Text="Live source" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding LiveKinds}" SelectedItem="{Binding SelectedLiveKind}"
+                              ToolTip.Tip="Live capture source: tail a growing capture file, listen on a TCP port, or read a serial port. Only the options for the selected source are shown." />
+                    <Grid Grid.Column="2">
+                        <Grid IsVisible="{Binding IsFileTailLive}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox Grid.Column="0" Text="{Binding LiveTarget}" Watermark="capture file path"
+                                     ToolTip.Tip="Capture file to tail: bytes appended to it are scanned live; rotation/truncation is handled. Use Browse… to pick the file." />
+                            <Button Grid.Column="1" Content="Browse…" Click="OnPickTailFile"
+                                    ToolTip.Tip="Pick the capture file to tail." />
+                        </Grid>
+                        <TextBox IsVisible="{Binding IsTcpLive}" Text="{Binding LiveTarget}" Watermark="TCP port (1-65535)"
+                                 ToolTip.Tip="TCP port the listener binds on all interfaces (1-65535). Point your sender at this machine on that port." />
+                        <Grid IsVisible="{Binding IsSerialLive}" ColumnDefinitions="*,140" ColumnSpacing="8">
+                            <ComboBox Grid.Column="0" ItemsSource="{Binding SerialPorts}" SelectedItem="{Binding SelectedSerialPort}" HorizontalAlignment="Stretch"
+                                      ToolTip.Tip="Serial port device (for example /dev/ttyUSB0 or COM3). The list refreshes when you switch to Serial port." />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding BaudRates}" SelectedItem="{Binding SelectedBaudRate}"
+                                      ToolTip.Tip="Serial baud rate. Must match the sending device." />
+                        </Grid>
+                    </Grid>
+                    <CheckBox Grid.Column="3" Content="Follow latest" IsChecked="{Binding FollowLatest}" VerticalAlignment="Center"
+                              ToolTip.Tip="While live capture runs, always select the newest frame/field as bytes arrive. Untick to inspect a frame while streaming continues." />
+                    <Button Grid.Column="4" Classes="accent" Content="{Binding LiveButtonText}" Click="OnToggleLive" MinWidth="92"
+                            ToolTip.Tip="Start or stop the live source selected on the left." />
+                    <Border Grid.Column="5" Width="1" Background="{StaticResource BorderBrush}" Margin="4,2" />
+                    <ComboBox Grid.Column="6" ItemsSource="{Binding SchemaKinds}" SelectedItem="{Binding SelectedSchemaKind}"
+                              ToolTip.Tip="Schema format produced by 'Show schema': JSON Schema (draft 2020-12, pretty-printed), C# annotated classes, TypeScript interfaces, Python dataclasses, Go structs, Rust serde structs, Dart classes (fromJson/toJson) or Kotlin data classes. Tick Annotate for copy-paste-ready StreamScribe model code (C#, TypeScript, Python, Go). Output is syntax-highlighted in the pane." />
+                    <CheckBox Grid.Column="7" Content="Annotate" IsChecked="{Binding AnnotateModels}" VerticalAlignment="Center"
+                              ToolTip.Tip="Opt-in: generate annotated StreamScribe model code you can copy-paste into your project — C# [ScribeField] classes, TypeScript defineModel definitions, Python @scribe_model dataclasses, or Go structs with scribe tags. JSON, Rust, Dart and Kotlin have no StreamScribe runtime, so they stay plain. The choice is remembered between runs." />
+                    <Button Grid.Column="8" Content="Show schema" Click="OnShowSchema"
+                            ToolTip.Tip="Generate the selected type's schema (annotated when Annotate is ticked) and show it in the Decoded members pane. Tools menu can copy it to the clipboard or save it to a file." />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Hex editor strip -->
+        <Border DockPanel.Dock="Top" Margin="12,10,12,0" IsVisible="{Binding IsHexEditorOpen}"
+                Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                CornerRadius="8" Padding="12">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="label" Text="Edit selected payload bytes (hex) — Apply splices them into the capture and rescans"
+                           ToolTip.Tip="The selected frame/field payload as hex bytes. Apply replaces those bytes in the capture (length may change) and re-decodes; the edit is tracked (Tools → Show hex edits / Revert hex edits)." />
+                <TextBox Text="{Binding HexEditText}" AcceptsReturn="True" TextWrapping="Wrap" Height="66"
+                         FontFamily="Cascadia Mono, JetBrains Mono, Consolas, Menlo, monospace"
+                         ToolTip.Tip="Hex bytes, whitespace ignored (e.g. DE AD BE EF). Length may differ from the original payload; framing is rescanned afterwards." />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="accent" Content="Apply edits" Click="OnApplyHexEdit"
+                            ToolTip.Tip="Splice these bytes into the capture at the selected payload and rescan." />
+                    <Button Content="Cancel" Click="OnCloseHexEditor"
+                            ToolTip.Tip="Close the editor without applying." />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Send/craft strip -->
+        <Border DockPanel.Dock="Top" Margin="12,10,12,0" IsVisible="{Binding IsSendOpen}"
+                Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                CornerRadius="8" Padding="12">
+            <StackPanel Spacing="8">
+                <TextBlock Classes="label" Text="Send crafted frame (bytes go out verbatim — frame them yourself if your peer expects framing)" />
+                <Grid ColumnDefinitions="Auto,140,*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Classes="label" Text="Transport" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding SendKinds}" SelectedItem="{Binding SelectedSendKind}"
+                              ToolTip.Tip="TCP: connect to host:port and send. Serial: open the selected port at the selected baud and write." />
+                    <TextBox Grid.Column="2" Text="{Binding SendTarget}" IsVisible="{Binding IsSendTcp}" Watermark="host:port (e.g. 127.0.0.1:9000)"
+                             ToolTip.Tip="TCP target as host:port. Connects, sends, disconnects (5 s timeout)." />
+                    <Grid Grid.Column="2" IsVisible="{Binding IsSendSerial}" ColumnDefinitions="*,140" ColumnSpacing="8">
+                        <ComboBox Grid.Column="0" ItemsSource="{Binding SerialPorts}" SelectedItem="{Binding SelectedSerialPort}" HorizontalAlignment="Stretch"
+                                  ToolTip.Tip="Serial port device to open for sending (shared with the live-source serial list)." />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding BaudRates}" SelectedItem="{Binding SelectedBaudRate}"
+                                  ToolTip.Tip="Serial baud rate for sending (shared with the live-source selector)." />
+                    </Grid>
+                    <Button Grid.Column="3" Classes="accent" Content="Send" Click="OnSendFrameClick"
+                            ToolTip.Tip="Parse the hex below and send those bytes over the selected transport." />
+                    <Button Grid.Column="4" Content="Cancel" Click="OnCloseSendEditor"
+                            ToolTip.Tip="Close the send/craft strip." />
+                </Grid>
+                <TextBox Text="{Binding SendHexText}" AcceptsReturn="True" TextWrapping="Wrap" Height="52"
+                         FontFamily="Cascadia Mono, JetBrains Mono, Consolas, Menlo, monospace"
+                         ToolTip.Tip="Bytes to send, as hex (whitespace ignored). Prefilled with the selected payload when the strip opens." />
+            </StackPanel>
+        </Border>
+
+        <!-- Panes -->
+        <Grid x:Name="PanesGrid" Margin="12,10,12,12" ColumnDefinitions="300,7,470,7,*">
+            <!-- Frames / tagged fields -->
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{StaticResource PanelHeaderBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="11,8">
+                        <TextBlock Classes="paneTitle" Text="{Binding FramesHeader}"
+                                   ToolTip.Tip="Frames (or tagged fields) found by scanning the capture. Select one to view its payload in the hex pane and decode it on the right." />
+                    </Border>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
+                        <StackPanel Spacing="6">
+                            <TextBox Text="{Binding FrameNoteText}" Watermark="Note for selected frame/field…"
+                                     ToolTip.Tip="Type a note, then Add note (empty text clears the note). Notes are saved in sessions/share payloads." />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Add note" IsEnabled="{Binding HasSelectedFrame}" Click="OnAddFrameNote"
+                                        ToolTip.Tip="Attach the typed note to the selected frame/field (★ bookmark it with the Bookmark button)." />
+                                <Button Content="Bookmark" IsEnabled="{Binding HasSelectedFrame}" Click="OnToggleBookmark"
+                                        ToolTip.Tip="Toggle a ★ bookmark on the selected frame/field. Bookmarks persist in sessions/share payloads." />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <ListBox ItemsSource="{Binding Frames}" SelectedItem="{Binding SelectedFrame}"
+                                 IsVisible="{Binding FramesVisible}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Classes="mono" Text="{Binding Display}" TextWrapping="NoWrap" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <ListBox ItemsSource="{Binding TaggedFields}" SelectedItem="{Binding SelectedTaggedField}"
+                                 IsVisible="{Binding IsTaggedMode}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Classes="mono" Text="{Binding Display}" TextWrapping="NoWrap" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock IsVisible="{Binding FramesEmptyVisible}" Classes="hint"
+                                   Text="No frames scanned yet.&#10;Open a capture file, load the demo,&#10;or start a live source."
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock IsVisible="{Binding TaggedEmptyVisible}" Classes="hint"
+                                   Text="No tagged message loaded yet.&#10;Open a capture file, load the demo,&#10;or start a live source."
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+
+            <!-- Hex -->
+            <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{StaticResource PanelHeaderBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="11,7">
+                        <StackPanel>
+                            <TextBlock Classes="paneTitle" Text="Hex — selected payload" />
+                            <TextBlock Classes="hint" Text="Click a line to select the field covering it" />
+                        </StackPanel>
+                    </Border>
+                    <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
+                        <StackPanel Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                                <TextBox Grid.Column="0" Text="{Binding HexSearchText}" Watermark="Search hex (DE AD) or text…"
+                                         ToolTip.Tip="Search the whole capture: hex pattern (whitespace ignored, e.g. DE AD BE EF) or literal text (UTF-8). Hits are highlighted violet in the hex pane; Find next/prev (F3 / Shift+F3) navigates." />
+                                <ComboBox Grid.Column="1" ItemsSource="{Binding HexSearchModes}" SelectedItem="{Binding SelectedHexSearchMode}" Width="110"
+                                          ToolTip.Tip="Hex pattern: parse the box as hex bytes. Text: match the box's UTF-8 bytes literally." />
+                                <Button Grid.Column="2" Content="Next" Click="OnFindNextSearch"
+                                        ToolTip.Tip="Go to the next search hit (F3). Selects its frame, hex line and covering member." />
+                                <Button Grid.Column="3" Content="Prev" Click="OnFindPrevSearch"
+                                        ToolTip.Tip="Go to the previous search hit (Shift+F3)." />
+                            </Grid>
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                <Button Grid.Column="0" Content="◀ Page" IsEnabled="{Binding HasMultipleHexPages}" Click="OnPrevHexPage"
+                                        ToolTip.Tip="Show the previous 16 KiB page of the selected payload." />
+                                <TextBlock Grid.Column="1" Classes="hint" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding HexPageLabel}"
+                                           ToolTip.Tip="The hex pane pages large payloads 16 KiB at a time; search hits jump to their page automatically." />
+                                <Button Grid.Column="2" Content="Page ▶" IsEnabled="{Binding HasMultipleHexPages}" Click="OnNextHexPage"
+                                        ToolTip.Tip="Show the next 16 KiB page of the selected payload." />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <ListBox ItemsSource="{Binding HexLines}" SelectedItem="{Binding SelectedHexLine}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Classes="offset" Text="{Binding OffsetText}" IsVisible="{Binding IsByteLine}" />
+                                        <TextBlock Classes="mono" Text="{Binding Text}" IsVisible="{Binding IsTextLine}" TextWrapping="NoWrap" />
+                                        <ItemsControl ItemsSource="{Binding HexSegments}" IsVisible="{Binding IsByteLine}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Classes="mono" Text="{Binding Text}" Background="{Binding Background}" TextWrapping="NoWrap" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <ItemsControl ItemsSource="{Binding AsciiSegments}" IsVisible="{Binding IsByteLine}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Classes="mono" Text="{Binding Text}" Background="{Binding Background}" TextWrapping="NoWrap" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock IsVisible="{Binding NoHexVisible}" Classes="hint"
+                                   Text="No payload selected yet."
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+
+            <!-- Decoded members -->
+            <Border Grid.Column="4" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}"
+                    BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{StaticResource PanelHeaderBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="11,8">
+                        <TextBlock Classes="paneTitle" Text="{Binding EntriesHeader}"
+                                   ToolTip.Tip="Structured decode of the selected payload. Click a member to highlight its bytes in the hex pane. Schema and baseline output also appear here." />
+                    </Border>
+                    <Grid>
+                        <ListBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                        <TextBlock Grid.Column="0" Classes="offset" Text="{Binding OffsetText}" />
+                                        <StackPanel Grid.Column="1" Spacing="1" Margin="{Binding IndentMargin}">
+                                            <TextBlock Text="{Binding ShortPath}" FontWeight="SemiBold" TextWrapping="NoWrap" IsVisible="{Binding HasShortPath}" />
+                                            <TextBlock Classes="detail" Text="{Binding Detail}" IsVisible="{Binding NoRuns}" />
+                                            <ItemsControl ItemsSource="{Binding Runs}" IsVisible="{Binding HasRuns}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" TextWrapping="NoWrap" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock IsVisible="{Binding NoEntriesVisible}" Classes="hint"
+                                   Text="Nothing decoded yet.&#10;Select a frame or tagged field&#10;after loading a capture."
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</Window>

@@ -13,6 +13,7 @@ public static partial class ScribeDebug
         internal readonly ReadOnlyMemory<byte> Data;
         internal readonly ScribeSerializerOptions Options;
         internal readonly StringBuilder Output = new();
+        internal readonly List<ScribeInspectEntry> Entries = new();
         internal int Lines;
         internal bool Capped;
 
@@ -237,10 +238,12 @@ public static partial class ScribeDebug
             {
                 Capped = true;
                 Output.AppendLine("<... truncated: too many entries>");
+                Entries.Add(new ScribeInspectEntry { Offset = -1, EndOffset = -1, Path = string.Empty, Description = "truncated: too many entries", Preview = null, IsMarker = true });
                 return;
             }
 
             Lines++;
+            Entries.Add(new ScribeInspectEntry { Offset = start, EndOffset = end, Path = path, Description = description, Preview = preview, IsMarker = false });
             Output.Append(start.ToString("x4")).Append("..").Append(end.ToString("x4")).Append("  ").Append(path).Append(" : ").Append(description);
             if (preview is not null)
             {
@@ -267,10 +270,12 @@ public static partial class ScribeDebug
             {
                 Capped = true;
                 Output.AppendLine("<... truncated: too many entries>");
+                Entries.Add(new ScribeInspectEntry { Offset = -1, EndOffset = -1, Path = string.Empty, Description = "truncated: too many entries", Preview = null, IsMarker = true });
                 return;
             }
 
             Lines++;
+            Entries.Add(new ScribeInspectEntry { Offset = -1, EndOffset = -1, Path = path, Description = note, Preview = null, IsMarker = true });
             Output.Append("----..----  ").Append(path).Append(" : <").Append(note).AppendLine(">");
         }
 

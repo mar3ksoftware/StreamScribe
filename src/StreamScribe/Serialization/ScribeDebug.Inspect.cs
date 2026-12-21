@@ -80,6 +80,11 @@ public static partial class ScribeDebug
     public static string Inspect(Type type, ReadOnlyMemory<byte> data)
     {
         ArgumentNullException.ThrowIfNull(type);
+        return InspectCore(type, data, new List<ScribeInspectEntry>());
+    }
+
+    private static string InspectCore(Type type, ReadOnlyMemory<byte> data, List<ScribeInspectEntry> entries)
+    {
         var label = type.FullName ?? type.Name;
         var plan = ScribeSerializer.GetPlan(type);
         using var stream = StreamBuilder.CreateImmutable(data);
@@ -111,6 +116,7 @@ public static partial class ScribeDebug
             walk.Line(cursor.Position, data.Length, label + ".<end>", "trailing " + cursor.Remaining + " byte(s) ignored", null);
         }
 
+        entries.AddRange(walk.Entries);
         return walk.Output.ToString().TrimEnd('\n', '\r');
     }
 

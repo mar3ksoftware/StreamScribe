@@ -312,4 +312,48 @@ public static class ScribeFraming
                 $"Frame payload is {payloadLength} bytes, which exceeds the maximum of {max} bytes for a {framing.LengthPrefix} length prefix. Use a wider ScribeFrameLengthPrefix (ScribeFramingOptions.LengthPrefix).");
         }
     }
+
+    /// <summary>
+    /// Scans a buffer of concatenated length-prefixed frames and reports where
+    /// each frame starts, without decoding any payload.
+    /// </summary>
+    /// <remarks>
+    /// Diagnostic counterpart of <c>ReadMessagesAsync</c>: it never throws on malformed input and applies no length cap, so it is
+    /// safe on untrusted captures. Scanning stops after the first truncated
+    /// frame (marked <see cref="ScribeFrameInfo.IsTruncated"/>); an empty buffer
+    /// yields an empty list. Pair each entry's
+    /// <see cref="ScribeFrameInfo.PayloadOffset"/>/<see cref="ScribeFrameInfo.DeclaredLength"/>
+    /// with <c>ScribeSerializer.Deserialize</c> to decode frame by frame.
+    /// </remarks>
+    /// <param name="data">The complete captured bytes to scan.</param>
+    /// <param name="framing">Length-prefix options, or <c>null</c> for <see cref="ScribeFramingOptions.Default"/> (4-byte little-endian).</param>
+    /// <returns>The frames found, in order.</returns>
+    public static IReadOnlyList<ScribeFrameInfo> ScanFrames(ReadOnlySpan<byte> data, ScribeFramingOptions? framing = null)
+    {
+        var options = ResolveFramingOptions(framing);
+        var headerSize = FrameHeaderSize(options.LengthPrefix);
+        var result = new List<ScribeFrameInfo>();
+        var offset = 0;
+        while (offset < data.Length)
+        {
+            var remaining = data.Length - offset;
+            if (remaining < headerSize)
+            {
+                result.Add(new ScribeFrameInfo { Index = result.Count, Offset = offset, HeaderLength = remaining, DeclaredLength = 0, IsTruncated = true });
+                break;
+            }
+
+            var declared = ReadFrameLength(data.Slice(offset, headerSize), options);
+            if (declared > (uint)(remaining - headerSize))
+            {
+                result.Add(new ScribeFrameInfo { Index = result.Count, Offset = offset, HeaderLength = headerSize, DeclaredLength = declared, IsTruncated = true });
+                break;
+            }
+
+            result.Add(new ScribeFrameInfo { Index = result.Count, Offset = offset, HeaderLength = headerSize, DeclaredLength = declared, IsTruncated = false });
+            offset += headerSize + (int)declared;
+        }
+
+        return result;
+    }
 }

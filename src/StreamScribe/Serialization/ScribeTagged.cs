@@ -125,4 +125,51 @@ public static class ScribeTagged
         }
         return result;
     }
+
+    /// <summary>Scans one tagged message and reports where each field starts, without decoding payloads.</summary>
+    /// <remarks>
+    /// Diagnostic counterpart of <c>ScribeTagged.Read</c>:
+    /// it never throws on malformed input. Scanning stops after the first
+    /// truncated field (<see cref="ScribeTaggedFieldInfo.IsTruncated"/>) or
+    /// out-of-order tag (<see cref="ScribeTaggedFieldInfo.IsOutOfOrder"/>);
+    /// an empty message yields an empty list.
+    /// </remarks>
+    /// <param name="message">The complete tagged message to scan.</param>
+    /// <returns>The fields found, in order.</returns>
+    public static IReadOnlyList<ScribeTaggedFieldInfo> ScanFields(ReadOnlyMemory<byte> message)
+    {
+        var result = new List<ScribeTaggedFieldInfo>();
+        var span = message.Span;
+        var offset = 0;
+        uint previous = 0;
+        while (offset < span.Length)
+        {
+            var remaining = span.Length - offset;
+            if (remaining < 8)
+            {
+                result.Add(new ScribeTaggedFieldInfo { Index = result.Count, Tag = 0, Offset = offset, HeaderLength = remaining, DeclaredLength = 0, IsTruncated = true, IsOutOfOrder = false });
+                break;
+            }
+
+            var tag = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(offset, 4));
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(offset + 4, 4));
+            if (tag <= previous)
+            {
+                result.Add(new ScribeTaggedFieldInfo { Index = result.Count, Tag = tag, Offset = offset, HeaderLength = 8, DeclaredLength = length, IsTruncated = false, IsOutOfOrder = true });
+                break;
+            }
+
+            if (length > (uint)(remaining - 8))
+            {
+                result.Add(new ScribeTaggedFieldInfo { Index = result.Count, Tag = tag, Offset = offset, HeaderLength = 8, DeclaredLength = length, IsTruncated = true, IsOutOfOrder = false });
+                break;
+            }
+
+            result.Add(new ScribeTaggedFieldInfo { Index = result.Count, Tag = tag, Offset = offset, HeaderLength = 8, DeclaredLength = length, IsTruncated = false, IsOutOfOrder = false });
+            offset += 8 + (int)length;
+            previous = tag;
+        }
+
+        return result;
+    }
 }

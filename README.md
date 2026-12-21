@@ -50,7 +50,7 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 3.1.0
+dotnet add package StreamScribe --version 3.2.0
 ```
 
 ## Ports in other languages
@@ -694,17 +694,27 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 3.1.0
+dotnet tool install --global StreamScribe.Tool --version 3.2.0
 ```
 
 | Command | Behavior |
 |---|---|
-| `streamscribe baseline compare OLD NEW` | Exit 0 when two saved baselines match, 1 when they differ (text files only — no assembly loading) |
-| `streamscribe baseline verify BASELINE DLL TYPE [TYPE ...]` | `VerifyBaseline` against types loaded from your assembly |
-| `streamscribe inspect DLL TYPE CAPTURE` | Annotated hex-dump (`ScribeDebug.Inspect`) of a capture file |
-| `streamscribe schema json DLL TYPE` / `schema ts DLL TYPE` | JSON Schema / TypeScript for the model |
+| `streamscribe baseline compare OLD NEW [--quiet]` | Exit 0 when two saved baselines match, 1 when they differ (text files only — no assembly loading) |
+| `streamscribe baseline diff OLD NEW [--quiet]` | Prints `-`/`+` lines present in only one baseline; exit 1 when they differ |
+| `streamscribe baseline dump DLL TYPE [TYPE ...] [--all] [--out FILE]` | Prints (or writes) the wire baseline for the model types (`DumpBaseline`) |
+| `streamscribe baseline verify BASELINE DLL TYPE [TYPE ...] [--all]` | `VerifyBaseline` against types loaded from your assembly (`--all` = every annotated type in it) |
+| `streamscribe inspect DLL TYPE CAPTURE [--json] [--offset N] [--length N] [--frame N\|all] [--prefix u8\|u16\|u32] [--endian little\|big]` | Annotated hex-dump (`ScribeDebug.Inspect`), structured JSON (`InspectEntries`), a byte slice, or one/all frame payloads of a framed capture |
+| `streamscribe schema json\|ts\|python\|go\|rust\|dart\|kotlin\|csharp\|proto\|ts-model\|python-model\|go-model DLL TYPE [--out FILE]` | JSON Schema / TypeScript / Python dataclasses / Go structs / Rust serde structs / Dart classes / Kotlin data classes / annotated C# model classes / proto3 schema / annotated TypeScript `defineModel` / annotated Python `@scribe_model` dataclasses / annotated Go `scribe`-tagged structs for the model |
+| `streamscribe layout DLL TYPE [TYPE ...] [--all]` | Wire layout per type (`DumpLayout`) |
+| `streamscribe hash DLL TYPE [TYPE ...] [--all]` | Layout hash per type (`LayoutHash`) |
+| `streamscribe scan CAPTURE [--prefix u8\|u16\|u32] [--endian little\|big] [--json]` | Lists frames in a framed capture (`ScanFrames`); exit 1 on a truncated frame |
+| `streamscribe scan-tagged CAPTURE [--json]` | Lists fields of a tagged message (`ScanFields`); exit 1 on truncation/disorder |
+| `streamscribe hexdump CAPTURE [--offset N] [--length N] [--width N]` | Raw hex dump of a capture or slice — no model needed |
+| `streamscribe watch DLL TYPE CAPTURE [--prefix u8\|u16\|u32] [--endian little\|big] [--count N] [--poll-ms N] [--from-start] [--json]` | Tails a growing framed capture, printing each new frame decoded (Ctrl+C stops) |
+| `streamscribe vectors DLL [--out DIR] [TYPE ...] [--all]` | Writes deterministic sample payloads (`.bin`) + a SHA-256 `manifest.txt` for cross-language conformance checks |
+| `streamscribe compat OLD.dll NEW.dll [--quiet]` | Wire-compatibility diff between two assembly builds; exit 1 on breaking changes (removed/changed types or members), 0 when only additions |
 
-Type names are full type names (nested types use `+`, as in `Type.FullName`). Assembly-loading commands resolve dependencies from the target assembly's folder. Wrong arguments print usage to stderr and exit 2; load/parse failures print the error and exit 1.
+Type names are full type names (nested types use `+`, as in `Type.FullName`). Assembly-loading commands resolve dependencies from the target assembly's folder. `--all` discovers every `[ScribeSerializable]` type in the assembly. Wrong arguments print usage to stderr and exit 2; load/parse failures print the error and exit 1. `streamscribe help` prints the full usage summary.
 
 ## Using `MemoryPartitioner`
 
@@ -753,6 +763,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
 - Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm), the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI), and the Go port in [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) (`github.com/mar3ksoftware/streamscribe-go/v3`) — all byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
 - `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
+- `tools/StreamScribe.Studio` — graphical cross-platform (Avalonia) debugger: load a model assembly + capture (static file, demo, file tail, TCP listener, or serial port), scan frames/tagged fields, and decode members interactively with a synchronized hex view. Part of the solution; run with `dotnet run --project tools/StreamScribe.Studio -c Release` (see its README).
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.
 
 ## Benchmarks
