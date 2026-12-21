@@ -41,7 +41,8 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
   - [Inspecting the wire format](#inspecting-the-wire-format)
   - [Platform notes (Unity, gRPC)](#platform-notes-unity-grpc)
   - [Locking the wire format with a baseline](#locking-the-wire-format-with-a-baseline)
-  - [Error handling](#error-handling)
+- [Error handling](#error-handling)
+- [StreamScribe.Studio](#streamscribestudio)
 - [MemoryPartitioner](#using-memorypartitioner)
 - [Building and testing](#building-and-testing)
 - [Project layout](#project-layout)
@@ -716,6 +717,18 @@ dotnet tool install --global StreamScribe.Tool --version 3.2.0
 
 Type names are full type names (nested types use `+`, as in `Type.FullName`). Assembly-loading commands resolve dependencies from the target assembly's folder. `--all` discovers every `[ScribeSerializable]` type in the assembly. Wrong arguments print usage to stderr and exit 2; load/parse failures print the error and exit 1. `streamscribe help` prints the full usage summary.
 
+## StreamScribe.Studio
+
+**StreamScribe.Studio** (`tools/StreamScribe.Studio`) is a cross-platform graphical debugger for captures — the visual counterpart of the `streamscribe` CLI above. Load a model assembly and a capture (a static file, the built-in 26-frame demo, a growing file tail, a TCP listener, or a serial port), then scan frames and tagged fields, decode members interactively next to a synchronized hex view, search bytes or text, diff two captures byte-by-byte, watch a field's values across frames, and verify wire baselines. The schema preview exports JSON Schema and TypeScript/Python/Go/Rust/Dart/Kotlin/C# — plain, or in annotated model form with the **Annotate** toggle.
+
+Prebuilt self-contained binaries (Windows, Linux and macOS; x64 and ARM64; no .NET runtime required) are attached to [GitHub releases](https://github.com/mar3ksoftware/StreamScribe/releases). To run it from source instead:
+
+```sh
+dotnet run --project tools/StreamScribe.Studio -c Release
+```
+
+See [`tools/StreamScribe.Studio/README.md`](tools/StreamScribe.Studio/README.md) for details and the [user manual](tools/StreamScribe.Studio/USER_MANUAL.md) for a full tour.
+
 ## Using `MemoryPartitioner`
 
 ```csharp
@@ -763,7 +776,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
 - Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm), the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI), and the Go port in [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) (`github.com/mar3ksoftware/streamscribe-go/v3`) — all byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
 - `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
-- `tools/StreamScribe.Studio` — graphical cross-platform (Avalonia) debugger: load a model assembly + capture (static file, demo, file tail, TCP listener, or serial port), scan frames/tagged fields, and decode members interactively with a synchronized hex view. Part of the solution; run with `dotnet run --project tools/StreamScribe.Studio -c Release` (see its README).
+- `tools/StreamScribe.Studio` — graphical cross-platform (Avalonia) capture debugger (see [StreamScribe.Studio](#streamscribestudio)).
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.
 
 ## Benchmarks
