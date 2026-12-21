@@ -1,5 +1,94 @@
 # Changelog
 
+## 3.2.0
+
+- StreamScribe Studio (new): a cross-platform Avalonia GUI in
+  `tools/StreamScribe.Studio` (part of the solution) for interactive capture
+  debugging — model-assembly loading, frame and tagged-field scanning, a
+  hex view synchronized with structured decode (`InspectEntries` spans),
+  live sources (capture-file tail, TCP listener, serial port), wire-baseline
+  verify/dump, and JSON Schema/TypeScript preview. See
+  `tools/StreamScribe.Studio/README.md`. The built-in demo capture is now a
+  26-frame showcase (20 `DemoPacket` + 6 `DemoTelemetry` frames exercising
+  unions, CountFrom, When-gating, fixed-size members, padding, varints,
+  big-endian members, optional tails and 20 KB of blob for hex paging), and
+  `tools/StreamScribe.Studio/USER_MANUAL.md` documents the whole app. The
+  source generator (and analyzer) now also accept union roots as nested
+  members — matching the reflection backend and the TypeScript/Python/Go
+  ports — which the demo's `DemoTelemetry.Signal` relies on.
+- `ScribeDebug.InspectEntries` (+ `ScribeInspectEntry`): structured form of
+  the inspect walk (offsets, paths, descriptions, previews, markers) for
+  renderers that need data instead of the text dump. Text output unchanged.
+- `ScribeFraming.ScanFrames` (+ `ScribeFrameInfo`) and
+  `ScribeTagged.ScanFields` (+ `ScribeTaggedFieldInfo`): non-throwing
+  diagnostic scanners that report where frames/fields start, what headers
+  declare, and where input truncates or tags go out of order.
+- `ScribeSchema.ToPython` / `ToGo` / `ToRust` / `ToDart` / `ToKotlin`: Python
+  dataclasses, Go structs (with JSON tags), Rust serde structs, Dart classes
+  with `fromJson`/`toJson`, and Kotlin kotlinx.serialization data classes for
+  the same JSON projection as the JSON Schema/TypeScript exports —
+  `Optional[...]`/pointers/`Option<T>`/`T?` for optional members,
+  `IntEnum`/typed constants/`#[repr]` enums/`value` extensions for enums.
+  Also wired into Studio's schema preview (all seven formats, pretty-printed
+  JSON, syntax-highlighted) and the CLI
+  (`schema python|go|rust|dart|kotlin`). The TypeScript, Python and Go ports
+  export the same generators (`toPython`/`toGo`/`toRust`/`toDart`/`toKotlin`,
+  `to_python`/…, `ToPython`/…).
+- Studio gains: pcap/pcapng import (TCP/UDP payload extraction), byte-level
+  capture diff against a second capture, hex-pattern/text search with hit
+  navigation (F3) and dual highlighting, field watch (a member's values
+  across all frames), capture statistics (size histogram, value counts) and a
+  payload-size timeline, JSON-Schema → C# model import, hex editing with
+  change tracking + revert and live re-decode, TCP/serial frame sending,
+  sessions and share payloads (assembly/type/capture/framing + ★ bookmarks +
+  per-frame notes; the standalone app has no hosted backend, so shares travel
+  as a JSON file/clipboard payload with the capture embedded), and JavaScript
+  dissector scripts via Jint (`entry(path, offset, length, description,
+  preview)`).
+- TypeScript, Python, and Go ports gain the same three APIs
+  (`inspectEntries`/`scanFrames`/`scanTaggedFields`,
+  `inspect_entries`/`scan_frames`/`scan_tagged_fields`,
+  `InspectEntries`/`ScanFrames`/`ScanTaggedFields`).
+- `StreamScribe.Tool` CLI gains: `baseline diff` (per-line `-/+` drift) and
+  `baseline dump [--out FILE]`, `--all` type discovery for `baseline dump`/`verify`,
+  `layout` and `hash`; `inspect --json` (structured `InspectEntries`), `--frame N|all`
+  with `--prefix`/`--endian` framing selection, and `--offset`/`--length` capture
+  slicing; standalone `scan` and `scan-tagged` commands (exit 1 on truncation or
+  out-of-order tags, `--json` output); `hexdump`; `schema --out`; and `help`/`version`.
+  All existing command forms and exit codes (0/1/2) are unchanged.
+- `ScribeSchema.ToCSharp` / `ToProto` (plus `toCSharp`/`toProto`,
+  `to_csharp`/`to_proto`, `ToCSharp`/`ToProto` in the ports): annotated C#
+  `[ScribeSerializable]` partial classes carrying the wire attributes
+  (`[ScribeField]` orders, `Optional`, `When`, `CountFrom`, bit fields), and a
+  proto3 schema describing the field layout (not the wire encoding). CLI:
+  `schema csharp|proto`.
+- Annotated model generators in every language's native idiom —
+  `ScribeSchema.ToTypeScriptModel` / `ToPythonModel` / `ToGoModel` (and
+  `toTypeScriptModel`/`to_python_model`/`ToGoModel` in the ports): copy-paste-ready
+  StreamScribe model code carrying the wire options (TypeScript `defineModel`
+  definitions, Python `@scribe_model` dataclasses with `scribe_field` metadata, Go
+  structs with `scribe:"..."` tags; C# is covered by `ToCSharp`). CLI:
+  `schema ts-model|python-model|go-model`. Studio's schema preview gains an opt-in
+  **Annotate** toggle (plus a C# format) that uses these generators.
+- CLI gains: `watch DLL TYPE CAPTURE` (tails a growing framed capture and
+  prints each new frame decoded; `--count`, `--poll-ms`, `--from-start`,
+  `--json`), `vectors DLL [--out DIR] [TYPE ...] [--all]` (deterministic sample
+  payloads + SHA-256 manifest for cross-language conformance checks), and
+  `compat OLD.dll NEW.dll` (assembly-vs-assembly wire-compatibility diff of
+  JSON schemas; exit 1 on breaking changes, additions only exit 0).
+- Studio gains: drag & drop of assemblies/captures/pcaps/sessions, a persisted
+  Recent files menu, auto-detect framing (best prefix/byte-order combination),
+  decoded-frame export to JSON/CSV, copy-payload-as-array literals
+  (C#/Rust/Python), a numeric member chart, pcap-file tailing with per-frame
+  packet times (`pkt #n @HH:mm:ss.fffZ`), 16 KiB-paged hex view for large
+  payloads, light/dark theme toggle, and persisted window/splitter state.
+- Robustness test suites in all four implementations: every truncation and
+  single-byte corruption of golden payloads must decode or fail with the
+  controlled exception types only. Plus a curated public-API surface guard
+  test, a standalone BenchmarkDotNet project under `benchmarks/`, and
+  tag-triggered publish workflows (NuGet with analyzer-payload verification,
+  npm with provenance, PyPI trusted publishing).
+
 ## 3.1.0
 
 - Framing: configurable frame length prefix. A new `ScribeFramingOptions`

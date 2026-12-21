@@ -11,7 +11,7 @@
     <!-- Public API is the generator/analyzer themselves; XML gaps stay warnings, not errors. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <IsPackable>false</IsPackable>
-    <Version>3.1.0</Version>
+    <Version>3.2.0</Version>
     <Description>Roslyn source generator and analyzer for StreamScribe attribute-driven serialization.</Description>
   </PropertyGroup>
 

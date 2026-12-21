@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>StreamScribe.Studio</RootNamespace>
+    <AssemblyName>StreamScribe.Studio</AssemblyName>
+    <Version>3.2.0</Version>
+    <!-- Classic (reflection) bindings: the scaffolded XAML binds by property
+         path without x:DataType annotations. Compiled bindings can be enabled
+         later once the views settle. -->
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Pinned exact versions (11.3.24: the newest 11.x when the floating
+         scaffold first restored; System.IO.Ports 10.0.16 supplies the serial
+         runtime asset — the view model reaches SerialPort by reflection
+         because the package compile asset is forward-only (CS1069 without a
+         RuntimeIdentifier). Bump deliberately, not implicitly. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.16" />
+    <!-- Jint powers the opt-in JS dissector scripts (Tools → Run JS dissector…).
+         Pinned deliberately; bump with the Studio bundle, not implicitly. -->
+    <PackageReference Include="Jint" Version="4.0.0" />
+    <!-- Avalonia.FreeDesktop 11.3.24 pulls Tmds.DBus.Protocol 0.21.3, whose
+         connection teardown uses a blocking SynchronizationContext.Send that
+         Avalonia cancels during shutdown on Linux/Wayland, crashing exit with
+         a TaskCanceledException (AvaloniaUI/Avalonia#19523). 0.92.0 fixes that
+         (non-blocking Post since 0.23.0) and patches GHSA-xrw6-gwf8-vvr9 /
+         CVE-2026-39959 (NU1903) that 0.23.0 trips; it still carries the old
+         type names Avalonia.FreeDesktop was compiled against (0.93.0 removes
+         them and breaks at runtime). This direct reference lifts the
+         transitive pin for the whole restore graph. -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.92.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\icon.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StreamScribe\StreamScribe.csproj" />
+    <!-- Analyzer only (no runtime assembly): enables generated ScribeWriteTo/
+         ScribeReadFrom for the built-in demo models. -->
+    <ProjectReference Include="..\..\src\StreamScribe.Generators\StreamScribe.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

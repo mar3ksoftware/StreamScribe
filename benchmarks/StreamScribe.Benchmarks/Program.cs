@@ -1,13 +1,9 @@
 using BenchmarkDotNet.Running;
 
-using StreamScribe.Benchmarks.Chunk;
-
 namespace StreamScribe.Benchmarks;
 
-public static class Program
+/// <summary>Entry point: runs the StreamScribe micro-benchmarks (see README.md).</summary>
+internal static class Program
 {
-    public static void Main(string[] args)
-    {
-        _ = BenchmarkSwitcher.FromAssembly(typeof(MemoryPartitionerBenchmarks).Assembly).Run(args);
-    }
+    private static void Main(string[] args) => BenchmarkRunner.Run<StreamScribeBenchmarks>();
 }

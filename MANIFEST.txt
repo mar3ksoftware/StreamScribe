@@ -1,0 +1,26 @@
+StreamScribe fix141 — source generator accepts union roots as members (SS1005)
+=================================================================================
+Extract over the repo root of StreamScribe.NET, then:
+
+  dotnet run --project tools/StreamScribe.Studio -c Release
+  dotnet build -c Release --no-incremental -warnaserror
+  dotnet test -c Release --no-build
+
+Expected after fix140+fix141: build 0/0; tests 370 passed (368 + 2 new).
+Studio should now start; File -> Load demo capture shows 26 frames.
+
+Cause of SS1005: the reflection backend and the TypeScript/Python/Go ports
+already accept a union root as a nested member type, but the .NET source
+generator's classifier required nested member types to be non-abstract —
+and union roots are abstract by design — so DemoTelemetry.Signal (and any
+user model with a union member) was rejected. Generated read/write for a
+union member already dispatch through the root's generated union switch,
+and the inspect walk already recurses into union plans, so the fix is the
+classifier condition only (direct members; collection elements of union
+type remain rejected, matching the reflection backend).
+
+Files:
+  src/StreamScribe.Generators/ScribeModel.Classify.cs
+  tests/StreamScribe.Tests/Serialization/ScribeUnionTests.cs
+  CHANGELOG.md
+  MANIFEST.txt (this file)

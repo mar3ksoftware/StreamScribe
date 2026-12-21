@@ -243,7 +243,8 @@ internal static partial class ScribeModel
         if ((type.TypeKind == TypeKind.Class || type.TypeKind == TypeKind.Struct) &&
             type is INamedTypeSymbol named &&
             HasAttribute(named, SerializableName) &&
-            !named.IsAbstract && !named.IsGenericType)
+            (!named.IsAbstract || ReadUnionCases(named).Count > 0) &&
+            !named.IsGenericType)
         {
             facts.Kind = ScribeKind.Nested;
             facts.CodecDisplay = facts.SelfDisplay;
