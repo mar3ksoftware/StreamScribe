@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <RootNamespace>StreamScribe.Benchmarks</RootNamespace>
-    <Version>3.2.0</Version>
+    <Version>3.3.0</Version>
     <!-- Benchmarks are run on demand (see README.md); the comparison benchmarks
          reference MemoryPack/MessagePack/protobuf-net for head-to-head runs. -->
   </PropertyGroup>
@@ -15,8 +15,8 @@
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageReference Include="MemoryPack" Version="1.22.0" />
-    <PackageReference Include="MessagePack" Version="4.1.1" />
-    <PackageReference Include="protobuf-net" Version="3.4.57" />
+    <PackageReference Include="MessagePack" Version="4.1.2" />
+    <PackageReference Include="protobuf-net" Version="3.4.68" />
   </ItemGroup>
 
   <ItemGroup>

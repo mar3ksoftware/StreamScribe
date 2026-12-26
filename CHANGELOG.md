@@ -1,5 +1,53 @@
 # Changelog
 
+## 3.3.0
+
+- Generator span-cursor paths: generated serializers now emit span-cursor
+  writer/reader variants (`ScribeWriteToSpan`/`ScribeReadFromSpan`) that
+  thread a `ScribeSpanWriter`/`ScribeSpanReader` cursor through nested
+  models instead of re-entering the context-based APIs; the public
+  `ScribeSerializeToSpan`/`ScribeDeserializeSpan` helpers use them.
+  Reflection fallback for non-generated nested types runs over the cursor.
+  Wire bytes unchanged. Includes mechanical partial-class file splits of
+  the largest sources (no behavior change).
+- Unity UPM package (`com.mar3ksoftware.streamscribe`): netstandard2.1
+  build of the library (`src/StreamScribe.Unity`) shipped as a precompiled
+  DLL in `unity/com.mar3ksoftware.streamscribe`. See `docs/UNITY.md`.
+- Frame compression: `ScribeFramingOptions.Compression = ScribeFrameCompression.Lz4`
+  wraps each frame payload (VarUInt32 original length + VarUInt32 compressed
+  length + LZ4 block) before the length prefix, in `ScribeFraming` (sync/async)
+  and `ScribePipeFraming`. `ScribeFraming.CompressFramePayload`/`DecompressFramePayload`
+  are public. Scanners report compressed on-wire lengths. Default remains none.
+- JSON projection: `ScribeJson.Serialize`/`Deserialize` (model and union roots,
+  `ScribeJsonOptions` for indentation/property naming): member names as
+  properties, `When` members omitted when false, `Optional` members omitted at
+  the CLR default, unions as `{"tag": CaseName, "value": {...}}`, enums numeric,
+  `byte[]` base64, `Guid`/`DateTime`/`DateTimeOffset`/`TimeSpan` invariant strings,
+  non-finite floats and converter members throw `ScribeSerializationException`.
+- Schema IDL: `ScribeIdl.Parse` parses the `.scribe` text grammar (enums,
+  models, unions) into `ScribeTypePlan`s and can emit runtime types
+  (`EmitTypes`); all `ScribeSchema` generators work on the result. CLI:
+  `schema idl FILE [--format] [--model] [--out]`. See `docs/SCHEMA-IDL.md`.
+- Tagged unknown-field preservation: `ScribeTagged.ReadAllFields`/
+  `WriteAllFields(WireOrder)` read every field in wire order and rewrite them
+  verbatim (sorted on write) so unknown fields survive a decode/modify/rewrite
+  round-trip.
+- netstandard2.1 NuGet asset (in addition to netstandard2.0 and net8/9/10/11):
+  same wire format and API minus Pipelines framing, the Brotli converter and
+  `Half` members (compile-time `STREAMSCRIBE_NETSTANDARD21` guards), covering
+  Unity/Godot and conservative consumers on one package.
+- Studio: "Network capture" live source (libpcap/Npcap via P/Invoke with BPF
+  filter; graceful status message when the native library is absent) and a
+  decoded-tree diff tool (Tools > Show decoded diff) that merges the A/B
+  inspect walks by member path.
+- Benchmarks refreshed: MessagePack 4.1.2 / protobuf-net 3.4.68 pins and
+  span-cursor generated rows.
+- Determinism audit: the model surface has no dictionary members; tagged
+  writes sort by tag and all other members serialize in declaration order,
+  so equal values always produce identical bytes (now also documented in
+  `docs/WIRE-SPEC.md`).
+- New Dart port (StreamScribe.Dart): full library parity, byte-compatible.
+
 ## 3.2.0
 
 - StreamScribe Studio (new): a cross-platform Avalonia GUI in

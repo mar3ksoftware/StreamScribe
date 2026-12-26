@@ -72,7 +72,7 @@ internal sealed class BufferWriteContext : IWriteContext, IStreamContext, ISpanW
     public IWriteContext WriteDoubleBigEndian(double value)
     {
         var span = _writer.GetSpan(sizeof(double));
-        BinaryPrimitives.WriteDoubleBigEndian(span, value);
+        ScribeFloatPrimitives.WriteDoubleBigEndian(span, value);
         _writer.Advance(sizeof(double));
         return this;
     }
@@ -81,7 +81,7 @@ internal sealed class BufferWriteContext : IWriteContext, IStreamContext, ISpanW
     public IWriteContext WriteDoubleLittleEndian(double value)
     {
         var span = _writer.GetSpan(sizeof(double));
-        BinaryPrimitives.WriteDoubleLittleEndian(span, value);
+        ScribeFloatPrimitives.WriteDoubleLittleEndian(span, value);
         _writer.Advance(sizeof(double));
         return this;
     }
@@ -152,7 +152,7 @@ internal sealed class BufferWriteContext : IWriteContext, IStreamContext, ISpanW
     public IWriteContext WriteSingleBigEndian(float value)
     {
         var span = _writer.GetSpan(sizeof(float));
-        BinaryPrimitives.WriteSingleBigEndian(span, value);
+        ScribeFloatPrimitives.WriteSingleBigEndian(span, value);
         _writer.Advance(sizeof(float));
         return this;
     }
@@ -161,7 +161,7 @@ internal sealed class BufferWriteContext : IWriteContext, IStreamContext, ISpanW
     public IWriteContext WriteSingleLittleEndian(float value)
     {
         var span = _writer.GetSpan(sizeof(float));
-        BinaryPrimitives.WriteSingleLittleEndian(span, value);
+        ScribeFloatPrimitives.WriteSingleLittleEndian(span, value);
         _writer.Advance(sizeof(float));
         return this;
     }

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Deterministic fuzz-smoke harness: seeded mutations of a golden-vector
+       and model corpus fed to every public decode entry point. Any exception
+       outside the documented decode-error set (or any throw at all from the
+       never-throw scanners) fails the run and preserves the input. Not part
+       of the solution; CI builds it explicitly (fuzz-smoke job). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FuzzSmoke</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StreamScribe\StreamScribe.csproj" />
+  </ItemGroup>
+
+</Project>

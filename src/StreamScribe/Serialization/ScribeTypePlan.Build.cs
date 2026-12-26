@@ -1,4 +1,5 @@
 using StreamScribe.Stream.Generic;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -7,8 +8,23 @@ namespace StreamScribe.Serialization;
 
 internal sealed partial class ScribeTypePlan
 {
+    // Union cases of types emitted by ScribeIdl.EmitTypes, keyed by the exact
+    // Type object. Materializing [ScribeUnionCase] on a dynamically emitted
+    // type makes the runtime try to load the emit assembly by name, which
+    // .NET does not support for dynamic assemblies (load-context resolution
+    // rejects them outright), so the planner reads emitted cases from here.
+    private static readonly ConcurrentDictionary<Type, List<(int Tag, Type CaseType)>> EmittedUnionCases = new();
+
+    internal static void RegisterEmittedUnionCases(Type unionType, List<(int Tag, Type CaseType)> cases)
+        => EmittedUnionCases[unionType] = cases;
+
     private static List<(int Tag, Type CaseType)> ReadUnionCaseAttributes(Type type)
     {
+        if (EmittedUnionCases.TryGetValue(type, out var registered))
+        {
+            return new List<(int Tag, Type CaseType)>(registered);
+        }
+
         var result = new List<(int Tag, Type CaseType)>();
         foreach (var attr in type.GetCustomAttributes<ScribeUnionCaseAttribute>(inherit: false))
         {

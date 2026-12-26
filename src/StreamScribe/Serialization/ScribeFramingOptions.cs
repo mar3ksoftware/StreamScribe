@@ -28,8 +28,30 @@ public enum ScribeFrameLengthPrefix
 }
 
 /// <summary>
+/// Selects optional payload compression for frames in
+/// <see cref="ScribeFraming"/> and <see cref="ScribePipeFraming"/>.
+/// </summary>
+/// <remarks>
+/// <see cref="Lz4"/> stores each frame payload as an LZ4 block preceded by
+/// VarUInt32 original-length and compressed-length prefixes (the same shape
+/// as <see cref="ScribeLz4Converter"/>), then the usual length prefix covers
+/// the compressed bytes. Both peers must agree on the setting out-of-band,
+/// exactly like the length-prefix width; the model encoding inside the
+/// (decompressed) payload is unchanged. <see cref="None"/> is the default
+/// and produces byte-identical frames to earlier releases.
+/// </remarks>
+public enum ScribeFrameCompression
+{
+    /// <summary>No compression: frame payloads are the model bytes as-is (default).</summary>
+    None = 0,
+
+    /// <summary>Each frame payload is LZ4-block-compressed before the length prefix is written.</summary>
+    Lz4 = 1,
+}
+
+/// <summary>
 /// Options for message framing: the width and byte order of the payload-length
-/// prefix that precedes each frame payload.
+/// prefix that precedes each frame payload, and optional payload compression.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -68,4 +90,11 @@ public sealed class ScribeFramingOptions
     /// order). Defaults to <see cref="Endian.Little"/>.
     /// </summary>
     public Endian Endian { get; set; } = Endian.Little;
+
+    /// <summary>
+    /// Gets or sets optional frame-payload compression. Defaults to
+    /// <see cref="ScribeFrameCompression.None"/> (uncompressed, byte-identical
+    /// to earlier releases). Both peers must select the same value.
+    /// </summary>
+    public ScribeFrameCompression Compression { get; set; } = ScribeFrameCompression.None;
 }

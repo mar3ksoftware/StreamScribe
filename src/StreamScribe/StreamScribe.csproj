@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net9.0;net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>netstandard2.1;net9.0;net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -26,12 +26,31 @@
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <NuGetAudit>true</NuGetAudit>
     <IsPackable>true</IsPackable>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <Version>3.2.0</Version>
+    <NoWarn>$(NoWarn);CS1591;CS1574</NoWarn>
+    <Version>3.3.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.404" PrivateAssets="All" />
+  </ItemGroup>
+
+  <!-- netstandard2.1 asset (Unity, Godot and legacy consumers): the same
+       sources with the STREAMSCRIBE_NETSTANDARD21 guards applied and the
+       compatibility shims from the Unity project compiled in. Pipelines
+       framing and the BrotliStream converter do not exist on
+       netstandard2.1 and are excluded from this TFM only. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
+    <DefineConstants>$(DefineConstants);STREAMSCRIBE_NETSTANDARD21</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
+    <!-- System.Text.Json is not part of netstandard2.1; pulled in as a package
+         so ScribeJson works on this TFM too (the Unity build stays
+         dependency-free and compiles ScribeJson out instead). -->
+    <PackageReference Include="System.Text.Json" Version="9.0.0" />
+    <Compile Include="..\StreamScribe.Unity\CompatibilityShims.cs" Link="CompatibilityShims.cs" Visible="false" />
+    <Compile Remove="Serialization\ScribePipeFraming.cs" />
+    <Compile Remove="Serialization\ScribeBrotliConverter.cs" />
   </ItemGroup>
 
   <!-- Roslyn source generator + analyzer. Runs at compile time for this repo and

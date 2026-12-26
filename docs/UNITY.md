@@ -8,6 +8,35 @@ your usual NuGet workflow), reference that library from Unity, and cover the
 wire format with xUnit tests outside Unity (`DumpBaseline`, golden vectors,
 round-trips). The Unity side then only moves bytes.
 
+## Unity package (UPM)
+
+`unity/com.mar3ksoftware.streamscribe` in this repository is a Unity Package
+Manager package (`com.mar3ksoftware.streamscribe`, Unity 2021.3+). Because
+Unity's compiler is C# 9 while the library sources use newer syntax, the
+package ships a **precompiled netstandard2.1 DLL** (`Plugins/StreamScribe.dll`)
+built from the same sources via `src/StreamScribe.Unity`:
+
+```sh
+dotnet build src/StreamScribe.Unity -c Release
+cp src/StreamScribe.Unity/bin/Release/netstandard2.1/StreamScribe.dll \
+   unity/com.mar3ksoftware.streamscribe/Plugins/
+```
+
+Install it from Package Manager → *Add package from disk…* (this folder), by
+path in `Packages/manifest.json`, or by git URL
+(`https://github.com/mar3ksoftware/StreamScribe.git?path=unity/com.mar3ksoftware.streamscribe`
+— build and copy the DLL as above first; it is not built in git). The
+`Samples~/SmokeTest` sample logs `OK` on Play when the round-trip works.
+
+Differences from the .NET build: reflection backend only (Unity does not run
+source generators — bytes are identical), no `ScribePipeFraming`, no Brotli
+converter, no `Half` members. See the package README for details.
+
+Since 3.3.0 the StreamScribe NuGet package also ships a `netstandard2.1` asset
+(same exclusions as the UPM DLL: no `ScribePipeFraming`, no Brotli converter,
+no `Half` members), so Unity projects using NuGet-for-Unity (or any
+netstandard2.1 consumer, e.g. Godot) can reference the package directly
+instead of the precompiled DLL. The UPM package remains the no-NuGet path.
 ## Which backend runs in Unity
 
 Both backends produce identical bytes (see `docs/WIRE-SPEC.md`):

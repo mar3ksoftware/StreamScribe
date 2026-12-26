@@ -151,6 +151,7 @@
                 <Separator />
                 <MenuItem Header="_Compare with capture…" ToolTip.Tip="Load a second capture file to diff against the current one (byte-level; framing differences included)." Click="OnCompareCapture" />
                 <MenuItem Header="Show capture _diff" ToolTip.Tip="Byte-level diff between the current capture and the compare capture, plus frame counts and the selected frame's payload diff. Lands in the Decoded members pane." Click="OnShowCaptureDiff" />
+                <MenuItem Header="Show _decoded diff" ToolTip.Tip="Decode the selected frame/field and the same-index frame/field in the compare capture with the selected type, and list fields whose decoded values differ. Needs a type selected and a compare capture loaded." Click="OnShowDecodedDiff" />
                 <MenuItem Header="_Clear capture comparison" ToolTip.Tip="Forget the loaded compare capture." Click="OnClearCompare" />
                 <Separator />
                 <MenuItem Header="_Watch selected member" ToolTip.Tip="Decode every frame/field and list the selected member's value in each — spot drift, spikes and stuck counters at a glance." Click="OnWatchMember" />
@@ -213,7 +214,7 @@
                 <Grid ColumnDefinitions="Auto,170,*,Auto,Auto,Auto,150,Auto,Auto" ColumnSpacing="8">
                     <TextBlock Grid.Column="0" Classes="label" Text="Live source" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding LiveKinds}" SelectedItem="{Binding SelectedLiveKind}"
-                              ToolTip.Tip="Live capture source: tail a growing capture file, listen on a TCP port, or read a serial port. Only the options for the selected source are shown." />
+                              ToolTip.Tip="Live capture source: tail a growing capture file, listen on a TCP port, read a serial port, or capture packets on a network interface (libpcap/Npcap). Only the options for the selected source are shown." />
                     <Grid Grid.Column="2">
                         <Grid IsVisible="{Binding IsFileTailLive}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <TextBox Grid.Column="0" Text="{Binding LiveTarget}" Watermark="capture file path"
@@ -228,6 +229,12 @@
                                       ToolTip.Tip="Serial port device (for example /dev/ttyUSB0 or COM3). The list refreshes when you switch to Serial port." />
                             <ComboBox Grid.Column="1" ItemsSource="{Binding BaudRates}" SelectedItem="{Binding SelectedBaudRate}"
                                       ToolTip.Tip="Serial baud rate. Must match the sending device." />
+                        </Grid>
+                        <Grid IsVisible="{Binding IsNetworkLive}" ColumnDefinitions="*,180" ColumnSpacing="8">
+                            <ComboBox Grid.Column="0" ItemsSource="{Binding CaptureDevices}" SelectedItem="{Binding SelectedCaptureDevice}" HorizontalAlignment="Stretch"
+                                      ToolTip.Tip="Network interface to capture on (via libpcap/Npcap). The list refreshes when you switch to Network capture. Payloads are extracted and scanned live. Administrator rights may be required." />
+                            <TextBox Grid.Column="1" Text="{Binding CaptureFilter}" Watermark="BPF filter (optional)"
+                                     ToolTip.Tip="Optional BPF filter, e.g. 'tcp port 9000' or 'udp port 5000'. Leave empty to capture everything on the interface." />
                         </Grid>
                     </Grid>
                     <CheckBox Grid.Column="3" Content="Follow latest" IsChecked="{Binding FollowLatest}" VerticalAlignment="Center"

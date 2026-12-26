@@ -6,15 +6,15 @@ namespace StreamScribe.Generators;
 
 public sealed partial class ScribeGenerator : IIncrementalGenerator
 {
-    private static void EmitWriteUnionBody(GenType model, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes)
+    private static void EmitWriteUnionBody(GenType model, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes, bool cursor)
     {
         sb.AppendLine(indent + "switch (this)");
         sb.AppendLine(indent + "{");
         foreach (var c in model.UnionCases)
         {
             sb.AppendLine(indent + "    case " + c.CaseDisplay + " c" + c.Tag + ":");
-            sb.AppendLine(indent + "        " + SW + ".WriteUInt32(s, " + c.Tag + "u, " + UnionEndian + ", " + VarUInt32Format + ", \"" + model.Name + "\");");
-            sb.AppendLine(indent + "        " + (IsEmitted(emittedTypes, c.CaseSymbol) ? "c" + c.Tag + ".ScribeWriteTo(s);" : SS + ".Serialize(c" + c.Tag + ", s);"));
+            sb.AppendLine(indent + "        " + SW + ".WriteUInt32(" + RefS(cursor) + "s, " + c.Tag + "u, " + UnionEndian + ", " + VarUInt32Format + ", \"" + model.Name + "\");");
+            sb.AppendLine(indent + "        " + (IsEmitted(emittedTypes, c.CaseSymbol) ? "c" + c.Tag + (cursor ? ".ScribeWriteToSpan(ref s);" : ".ScribeWriteTo(s);") : SS + ".Serialize(c" + c.Tag + ", " + RefS(cursor) + "s);"));
             sb.AppendLine(indent + "        break;");
         }
 
@@ -23,15 +23,15 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         sb.AppendLine(indent + "}");
     }
 
-    private static void EmitReadUnionBody(GenType model, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes)
+    private static void EmitReadUnionBody(GenType model, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes, bool cursor)
     {
-        sb.AppendLine(indent + "var tag = " + SW + ".ReadUInt32(s, " + UnionEndian + ", " + VarUInt32Format + ");");
+        sb.AppendLine(indent + "var tag = " + SW + ".ReadUInt32(" + RefS(cursor) + "s, " + UnionEndian + ", " + VarUInt32Format + ");");
         sb.AppendLine(indent + "switch (tag)");
         sb.AppendLine(indent + "{");
         foreach (var c in model.UnionCases)
         {
             sb.AppendLine(indent + "    case " + c.Tag + "u:");
-            sb.AppendLine(indent + "        return " + (IsEmitted(emittedTypes, c.CaseSymbol) ? c.CaseDisplay + ".ScribeReadFrom(s, options);" : SS + ".Deserialize<" + c.CaseDisplay + ">(s, options);"));
+            sb.AppendLine(indent + "        return " + (IsEmitted(emittedTypes, c.CaseSymbol) ? c.CaseDisplay + (cursor ? ".ScribeReadFromSpan(ref s, options);" : ".ScribeReadFrom(s, options);") : SS + ".Deserialize<" + c.CaseDisplay + ">(" + RefS(cursor) + "s, options);"));
         }
 
         sb.AppendLine(indent + "    default:");
@@ -39,7 +39,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         sb.AppendLine(indent + "}");
     }
 
-    private static void EmitWriteBody(GenType model, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes)
+    private static void EmitWriteBody(GenType model, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes, bool cursor)
     {
         var bitByOrder = new System.Collections.Generic.Dictionary<int, GenBitGroup>();
         foreach (var group in model.BitGroups)
@@ -54,7 +54,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
             if (member.IsBitField)
             {
                 var group = bitByOrder[member.Options.Order];
-                EmitWriteBitGroup(group, sb, indent);
+                EmitWriteBitGroup(group, sb, indent, cursor);
                 while (index < model.Members.Count && model.Members[index].Options.Order == member.Options.Order)
                 {
                     index++;
@@ -62,53 +62,53 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
             }
             else
             {
-                EmitWriteMember(member, index, sb, indent, emittedTypes);
+                EmitWriteMember(member, index, sb, indent, emittedTypes, cursor);
                 index++;
             }
         }
     }
 
-    private static void EmitWriteMember(GenMember member, int index, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes)
+    private static void EmitWriteMember(GenMember member, int index, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes, bool cursor)
     {
         if (member.When is not null)
         {
             sb.AppendLine(indent + "if (" + WhenConditionExpr(member, "this") + ")");
             sb.AppendLine(indent + "{");
-            EmitWriteMemberCore(member, index, sb, indent + "    ", emittedTypes);
+            EmitWriteMemberCore(member, index, sb, indent + "    ", emittedTypes, cursor);
             sb.AppendLine(indent + "}");
             return;
         }
 
-        EmitWriteMemberCore(member, index, sb, indent, emittedTypes);
+        EmitWriteMemberCore(member, index, sb, indent, emittedTypes, cursor);
     }
 
-    private static void EmitWriteMemberCore(GenMember member, int index, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes)
+    private static void EmitWriteMemberCore(GenMember member, int index, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes, bool cursor)
     {
         var v = "this.@" + member.Name;
         if (member.ConverterDisplay is not null)
         {
-            sb.AppendLine(indent + SW + ".WriteConverted(s, " + v + ", " + EndianExpr(member) + ", typeof(" + member.ConverterDisplay + "), typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\");");
+            sb.AppendLine(indent + SW + ".WriteConverted(" + RefS(cursor) + "s, " + v + ", " + EndianExpr(member) + ", typeof(" + member.ConverterDisplay + "), typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\");");
         }
         else if (member.ConverterName is not null)
         {
-            sb.AppendLine(indent + SW + ".WriteConvertedNamed(s, " + v + ", " + EndianExpr(member) + ", \"" + EscapeLiteral(member.ConverterName) + "\", typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\", " + FieldAttributeExpr(member.Options) + ");");
+            sb.AppendLine(indent + SW + ".WriteConvertedNamed(" + RefS(cursor) + "s, " + v + ", " + EndianExpr(member) + ", \"" + EscapeLiteral(member.ConverterName) + "\", typeof(" + member.Facts.SelfDisplay + "), \"" + member.Name + "\", " + FieldAttributeExpr(member.Options) + ");");
         }
         else
         {
             switch (member.Facts.Kind)
             {
                 case ScribeKind.Primitive:
-                    sb.AppendLine(indent + WritePrimitiveExpr(member, v, "s") + ";");
+                    sb.AppendLine(indent + WritePrimitiveExpr(member, v, "s", cursor) + ";");
                     break;
                 case ScribeKind.String:
-                    sb.AppendLine(indent + SW + ".WriteString(s, " + v + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + member.Options.FixedLength + ", " + EncodingExpr(member) + ", " + WriteCountExpr(member, "this") + ", \"" + member.Name + "\");");
+                    sb.AppendLine(indent + SW + ".WriteString(" + RefS(cursor) + "s, " + v + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + member.Options.FixedLength + ", " + EncodingExpr(member) + ", " + WriteCountExpr(member, "this") + ", \"" + member.Name + "\");");
                     break;
                 case ScribeKind.Bytes:
-                    sb.AppendLine(indent + SW + ".WriteBytes(s, " + v + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + member.Options.FixedLength + ", " + WriteCountExpr(member, "this") + ", \"" + member.Name + "\");");
+                    sb.AppendLine(indent + SW + ".WriteBytes(" + RefS(cursor) + "s, " + v + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + member.Options.FixedLength + ", " + WriteCountExpr(member, "this") + ", \"" + member.Name + "\");");
                     break;
                 case ScribeKind.Array:
                 case ScribeKind.List:
-                    EmitWriteCollection(member, index, sb, indent, emittedTypes);
+                    EmitWriteCollection(member, index, sb, indent, emittedTypes, cursor);
                     break;
                 case ScribeKind.Nested:
                     if (!member.MemberIsValueType)
@@ -118,11 +118,11 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
 
                     if (IsEmitted(emittedTypes, member.Facts.SelfSymbol))
                     {
-                        sb.AppendLine(indent + v + ".ScribeWriteTo(s);");
+                        sb.AppendLine(indent + v + (cursor ? ".ScribeWriteToSpan(ref s);" : ".ScribeWriteTo(s);"));
                     }
                     else
                     {
-                        sb.AppendLine(indent + SS + ".Serialize(" + v + ", s);");
+                        sb.AppendLine(indent + SS + ".Serialize(" + v + ", " + RefS(cursor) + "s);");
                     }
                     break;
             }
@@ -130,7 +130,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
 
         if (member.Options.PadAfter > 0)
         {
-            sb.AppendLine(indent + SE + ".WritePadding(s, " + member.Options.PadAfter + ");");
+            sb.AppendLine(indent + SE + ".WritePadding(" + RefS(cursor) + "s, " + member.Options.PadAfter + ");");
         }
     }
 
@@ -144,7 +144,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         return SW + ".ToCount(" + receiver + ".@" + member.CountFrom + ", \"" + member.Name + "\")";
     }
 
-    private static string WritePrimitiveExpr(GenMember member, string value, string stream)
+    private static string WritePrimitiveExpr(GenMember member, string value, string stream, bool cursor)
     {
         var e = EndianExpr(member);
         var f = FormatExpr(member);
@@ -156,35 +156,35 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
             {
                 case SpecialType.System_Byte: return stream + ".WriteUInt8(" + cast + ")";
                 case SpecialType.System_SByte: return stream + ".WriteInt8(" + cast + ")";
-                case SpecialType.System_Int16: return SE + ".WriteInt16(" + stream + ", " + cast + ", " + e + ")";
-                case SpecialType.System_UInt16: return SE + ".WriteUInt16(" + stream + ", " + cast + ", " + e + ")";
-                case SpecialType.System_Int32: return SW + ".WriteInt32(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
-                case SpecialType.System_UInt32: return SW + ".WriteUInt32(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
-                case SpecialType.System_Int64: return SW + ".WriteInt64(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
-                default: return SW + ".WriteUInt64(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                case SpecialType.System_Int16: return SE + ".WriteInt16(" + RefS(cursor) + stream + ", " + cast + ", " + e + ")";
+                case SpecialType.System_UInt16: return SE + ".WriteUInt16(" + RefS(cursor) + stream + ", " + cast + ", " + e + ")";
+                case SpecialType.System_Int32: return SW + ".WriteInt32(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                case SpecialType.System_UInt32: return SW + ".WriteUInt32(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                case SpecialType.System_Int64: return SW + ".WriteInt64(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                default: return SW + ".WriteUInt64(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
             }
         }
 
         switch (member.PrimitiveId)
         {
-            case "bool": return SE + ".WriteBoolean(" + stream + ", " + value + ")";
-            case "char": return SE + ".WriteUInt16(" + stream + ", " + value + ", " + e + ")";
+            case "bool": return SE + ".WriteBoolean(" + RefS(cursor) + stream + ", " + value + ")";
+            case "char": return SE + ".WriteUInt16(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
             case "sbyte": return stream + ".WriteInt8(" + value + ")";
             case "byte": return stream + ".WriteUInt8(" + value + ")";
-            case "short": return SE + ".WriteInt16(" + stream + ", " + value + ", " + e + ")";
-            case "ushort": return SE + ".WriteUInt16(" + stream + ", " + value + ", " + e + ")";
-            case "int": return SW + ".WriteInt32(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "uint": return SW + ".WriteUInt32(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "long": return SW + ".WriteInt64(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "ulong": return SW + ".WriteUInt64(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "float": return SE + ".WriteSingle(" + stream + ", " + value + ", " + e + ")";
-            case "double": return SE + ".WriteDouble(" + stream + ", " + value + ", " + e + ")";
-            case "half": return SE + ".WriteHalf(" + stream + ", " + value + ", " + e + ")";
-            case "guid": return SE + ".WriteGuid(" + stream + ", " + value + ")";
-            case "datetime": return SE + ".WriteDateTimeUtc(" + stream + ", " + value + ", " + e + ")";
-            case "timespan": return SE + ".WriteInt64(" + stream + ", " + value + ".Ticks, " + e + ")";
-            case "datetimeoffset": return SW + ".WriteDateTimeOffset(" + stream + ", " + value + ", " + e + ")";
-            default: return SW + ".WriteDecimal(" + stream + ", " + value + ", " + e + ")";
+            case "short": return SE + ".WriteInt16(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "ushort": return SE + ".WriteUInt16(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "int": return SW + ".WriteInt32(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "uint": return SW + ".WriteUInt32(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "long": return SW + ".WriteInt64(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "ulong": return SW + ".WriteUInt64(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "float": return SE + ".WriteSingle(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "double": return SE + ".WriteDouble(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "half": return SE + ".WriteHalf(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "guid": return SE + ".WriteGuid(" + RefS(cursor) + stream + ", " + value + ")";
+            case "datetime": return SE + ".WriteDateTimeUtc(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "timespan": return SE + ".WriteInt64(" + RefS(cursor) + stream + ", " + value + ".Ticks, " + e + ")";
+            case "datetimeoffset": return SW + ".WriteDateTimeOffset(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            default: return SW + ".WriteDecimal(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
         }
     }
 
@@ -215,7 +215,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         }
     }
 
-    private static void EmitWriteCollection(GenMember member, int index, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes)
+    private static void EmitWriteCollection(GenMember member, int index, System.Text.StringBuilder sb, string indent, System.Collections.Generic.HashSet<ISymbol> emittedTypes, bool cursor)
     {
         var isArray = member.Facts.Kind == ScribeKind.Array;
         var element = member.Facts.Element;
@@ -249,7 +249,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         }
         else
         {
-            sb.AppendLine(inner + SW + ".WriteCountPrefix(s, " + len + ", " + PrefixExpr(member) + ", " + EndianExpr(member) + ", \"" + member.Name + "\");");
+            sb.AppendLine(inner + SW + ".WriteCountPrefix(" + RefS(cursor) + "s, " + len + ", " + PrefixExpr(member) + ", " + EndianExpr(member) + ", \"" + member.Name + "\");");
         }
 
         var bulkWriteMethod = BulkArrayMethod(member, element, read: false);
@@ -261,7 +261,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
             var endianArg = bulkWriteMethod == "WriteBooleanArray" || bulkWriteMethod == "WriteSByteArray" || bulkWriteMethod == "WriteByteElements"
                 ? string.Empty
                 : ", " + EndianExpr(member);
-            sb.AppendLine(inner + SW + "." + bulkWriteMethod + "(s, " + spanExpr + endianArg + ");");
+            sb.AppendLine(inner + SW + "." + bulkWriteMethod + "(" + RefS(cursor) + "s, " + spanExpr + endianArg + ");");
         }
         else
         {
@@ -270,7 +270,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
             var body = inner + "    ";
             if (element.Kind == ScribeKind.String)
             {
-                sb.AppendLine(body + SW + ".WriteStringElement(s, __e" + index + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + EncodingExpr(member) + ", \"" + member.Name + "\");");
+                sb.AppendLine(body + SW + ".WriteStringElement(" + RefS(cursor) + "s, __e" + index + ", " + EndianExpr(member) + ", " + PrefixExpr(member) + ", " + EncodingExpr(member) + ", \"" + member.Name + "\");");
             }
             else if (element.Kind == ScribeKind.Nested)
             {
@@ -281,16 +281,16 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
 
                 if (IsEmitted(emittedTypes, element.SelfSymbol))
                 {
-                    sb.AppendLine(body + "__e" + index + ".ScribeWriteTo(s);");
+                    sb.AppendLine(body + "__e" + index + (cursor ? ".ScribeWriteToSpan(ref s);" : ".ScribeWriteTo(s);"));
                 }
                 else
                 {
-                    sb.AppendLine(body + SS + ".Serialize(__e" + index + ", s);");
+                    sb.AppendLine(body + SS + ".Serialize(__e" + index + ", " + RefS(cursor) + "s);");
                 }
             }
             else
             {
-                sb.AppendLine(body + WriteElementPrimitiveExpr(member, element, "__e" + index, "s") + ";");
+                sb.AppendLine(body + WriteElementPrimitiveExpr(member, element, "__e" + index, "s", cursor) + ";");
             }
 
             sb.AppendLine(inner + "}");
@@ -299,7 +299,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         sb.AppendLine(indent + "}");
     }
 
-    private static string WriteElementPrimitiveExpr(GenMember member, TypeFacts element, string value, string stream)
+    private static string WriteElementPrimitiveExpr(GenMember member, TypeFacts element, string value, string stream, bool cursor)
     {
         var e = EndianExpr(member);
         var f = FormatExpr(member);
@@ -310,12 +310,12 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
             var cast = "(" + element.CodecDisplay + ")" + value;
             switch (PrimitiveIdFromDisplay(element.CodecDisplay, false))
             {
-                case "int": return SW + ".WriteInt32(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
-                case "uint": return SW + ".WriteUInt32(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
-                case "long": return SW + ".WriteInt64(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
-                case "ulong": return SW + ".WriteUInt64(" + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
-                case "short": return SE + ".WriteInt16(" + stream + ", " + cast + ", " + e + ")";
-                case "ushort": return SE + ".WriteUInt16(" + stream + ", " + cast + ", " + e + ")";
+                case "int": return SW + ".WriteInt32(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                case "uint": return SW + ".WriteUInt32(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                case "long": return SW + ".WriteInt64(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                case "ulong": return SW + ".WriteUInt64(" + RefS(cursor) + stream + ", " + cast + ", " + e + ", " + f + ", " + label + ")";
+                case "short": return SE + ".WriteInt16(" + RefS(cursor) + stream + ", " + cast + ", " + e + ")";
+                case "ushort": return SE + ".WriteUInt16(" + RefS(cursor) + stream + ", " + cast + ", " + e + ")";
                 case "sbyte": return stream + ".WriteInt8(" + cast + ")";
                 default: return stream + ".WriteUInt8(" + cast + ")";
             }
@@ -323,28 +323,28 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
 
         switch (primitiveId)
         {
-            case "bool": return SE + ".WriteBoolean(" + stream + ", " + value + ")";
-            case "char": return SE + ".WriteUInt16(" + stream + ", " + value + ", " + e + ")";
+            case "bool": return SE + ".WriteBoolean(" + RefS(cursor) + stream + ", " + value + ")";
+            case "char": return SE + ".WriteUInt16(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
             case "sbyte": return stream + ".WriteInt8(" + value + ")";
             case "byte": return stream + ".WriteUInt8(" + value + ")";
-            case "short": return SE + ".WriteInt16(" + stream + ", " + value + ", " + e + ")";
-            case "ushort": return SE + ".WriteUInt16(" + stream + ", " + value + ", " + e + ")";
-            case "int": return SW + ".WriteInt32(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "uint": return SW + ".WriteUInt32(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "long": return SW + ".WriteInt64(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "ulong": return SW + ".WriteUInt64(" + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
-            case "float": return SE + ".WriteSingle(" + stream + ", " + value + ", " + e + ")";
-            case "double": return SE + ".WriteDouble(" + stream + ", " + value + ", " + e + ")";
-            case "half": return SE + ".WriteHalf(" + stream + ", " + value + ", " + e + ")";
-            case "guid": return SE + ".WriteGuid(" + stream + ", " + value + ")";
-            case "datetime": return SE + ".WriteDateTimeUtc(" + stream + ", " + value + ", " + e + ")";
-            case "timespan": return SE + ".WriteInt64(" + stream + ", " + value + ".Ticks, " + e + ")";
-            case "datetimeoffset": return SW + ".WriteDateTimeOffset(" + stream + ", " + value + ", " + e + ")";
-            default: return SW + ".WriteDecimal(" + stream + ", " + value + ", " + e + ")";
+            case "short": return SE + ".WriteInt16(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "ushort": return SE + ".WriteUInt16(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "int": return SW + ".WriteInt32(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "uint": return SW + ".WriteUInt32(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "long": return SW + ".WriteInt64(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "ulong": return SW + ".WriteUInt64(" + RefS(cursor) + stream + ", " + value + ", " + e + ", " + f + ", " + label + ")";
+            case "float": return SE + ".WriteSingle(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "double": return SE + ".WriteDouble(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "half": return SE + ".WriteHalf(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "guid": return SE + ".WriteGuid(" + RefS(cursor) + stream + ", " + value + ")";
+            case "datetime": return SE + ".WriteDateTimeUtc(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            case "timespan": return SE + ".WriteInt64(" + RefS(cursor) + stream + ", " + value + ".Ticks, " + e + ")";
+            case "datetimeoffset": return SW + ".WriteDateTimeOffset(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
+            default: return SW + ".WriteDecimal(" + RefS(cursor) + stream + ", " + value + ", " + e + ")";
         }
     }
 
-    private static void EmitWriteBitGroup(GenBitGroup group, System.Text.StringBuilder sb, string indent)
+    private static void EmitWriteBitGroup(GenBitGroup group, System.Text.StringBuilder sb, string indent, bool cursor)
     {
         sb.AppendLine(indent + "{");
         var inner = indent + "    ";
@@ -355,7 +355,7 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
             sb.AppendLine(inner + "__g" + group.Order + " |= " + SW + ".EncodeBits(this.@" + member.Name + ", typeof(" + member.Facts.CodecDisplay + "), " + isEnum + ", " + member.Options.BitWidth + ", \"" + member.Name + "\") << " + member.Options.BitOffset + ";");
         }
 
-        sb.AppendLine(inner + SW + ".WriteBitUnit(s, __g" + group.Order + ", " + group.StorageBits + ", " + EndianExpr(group) + ");");
+        sb.AppendLine(inner + SW + ".WriteBitUnit(" + RefS(cursor) + "s, __g" + group.Order + ", " + group.StorageBits + ", " + EndianExpr(group) + ");");
         sb.AppendLine(indent + "}");
     }
 }

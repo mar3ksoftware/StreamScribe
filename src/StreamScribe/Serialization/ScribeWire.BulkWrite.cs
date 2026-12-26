@@ -157,11 +157,11 @@ public static partial class ScribeWire
             var destination = target.GetSpan(values.Length * sizeof(float));
             if (endian == Endian.Little)
             {
-                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteSingleLittleEndian(destination.Slice(i * sizeof(float)), values[i]);
+                for (var i = 0; i < values.Length; i++) ScribeFloatPrimitives.WriteSingleLittleEndian(destination.Slice(i * sizeof(float)), values[i]);
             }
             else
             {
-                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteSingleBigEndian(destination.Slice(i * sizeof(float)), values[i]);
+                for (var i = 0; i < values.Length; i++) ScribeFloatPrimitives.WriteSingleBigEndian(destination.Slice(i * sizeof(float)), values[i]);
             }
 
             target.Advance(values.Length * sizeof(float));
@@ -184,11 +184,11 @@ public static partial class ScribeWire
             var destination = target.GetSpan(values.Length * sizeof(double));
             if (endian == Endian.Little)
             {
-                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteDoubleLittleEndian(destination.Slice(i * sizeof(double)), values[i]);
+                for (var i = 0; i < values.Length; i++) ScribeFloatPrimitives.WriteDoubleLittleEndian(destination.Slice(i * sizeof(double)), values[i]);
             }
             else
             {
-                for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteDoubleBigEndian(destination.Slice(i * sizeof(double)), values[i]);
+                for (var i = 0; i < values.Length; i++) ScribeFloatPrimitives.WriteDoubleBigEndian(destination.Slice(i * sizeof(double)), values[i]);
             }
 
             target.Advance(values.Length * sizeof(double));

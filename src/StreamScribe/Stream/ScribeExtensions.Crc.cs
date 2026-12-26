@@ -1,6 +1,8 @@
 using StreamScribe.Stream.Generic;
 using System.Buffers;
+#if NET5_0_OR_GREATER
 using System.Runtime.Intrinsics.X86;
+#endif
 using System.Text;
 namespace StreamScribe.Stream;
 
@@ -53,10 +55,12 @@ public static partial class ScribeExtensions
     {
         ArgumentNullException.ThrowIfNull(s);
         var bytes = s.ToArraySafe();
+#if NET5_0_OR_GREATER
         if (Sse42.X64.IsSupported && bytes.Length >= 8)
         {
             return Crc32CHardware(bytes);
         }
+#endif
 
         var crc = 0xFFFFFFFFu;
         foreach (var b in bytes)
@@ -85,6 +89,7 @@ public static partial class ScribeExtensions
         return crc ^ 0xFFFFFFFFu;
     }
 
+#if NET5_0_OR_GREATER
     private static uint Crc32CHardware(byte[] bytes)
     {
         // The CRC32 instruction processes bytes LSB-first identically to the
@@ -105,6 +110,7 @@ public static partial class ScribeExtensions
 
         return crc ^ 0xFFFFFFFFu;
     }
+#endif
 
     /// <summary>Reads up to <c>destination.Length</c> bytes, returning the count actually read.</summary>
     /// <remarks>Unlike <c>ReadBytes</c>, a short stream ends the copy instead of throwing.</remarks>

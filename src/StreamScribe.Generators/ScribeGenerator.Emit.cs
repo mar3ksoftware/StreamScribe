@@ -16,6 +16,8 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         return type.IsValueType ? "struct" : "class";
     }
 
+    private static string RefS(bool cursor) => cursor ? "ref " : string.Empty;
+
     private static string? AccessibilityKeyword(Accessibility accessibility)
     {
         switch (accessibility)
@@ -153,11 +155,11 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         sb.AppendLine(inner + "{");
         if (model.IsUnion)
         {
-            EmitWriteUnionBody(model, sb, inner + "    ", emittedTypes);
+            EmitWriteUnionBody(model, sb, inner + "    ", emittedTypes, false);
         }
         else
         {
-            EmitWriteBody(model, sb, inner + "    ", emittedTypes);
+            EmitWriteBody(model, sb, inner + "    ", emittedTypes, false);
         }
 
         sb.AppendLine(inner + "}");
@@ -169,11 +171,41 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         sb.AppendLine(inner + "{");
         if (model.IsUnion)
         {
-            EmitReadUnionBody(model, sb, inner + "    ", emittedTypes);
+            EmitReadUnionBody(model, sb, inner + "    ", emittedTypes, false);
         }
         else
         {
-            EmitReadBody(model, sb, inner + "    ", emittedTypes);
+            EmitReadBody(model, sb, inner + "    ", emittedTypes, false);
+        }
+
+        sb.AppendLine(inner + "}");
+        sb.AppendLine(inner + "/// <summary>Writes this value into a span cursor (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <param name=\"s\">The span cursor to advance.</param>");
+        sb.AppendLine(inner + "internal " + hidingModifier + "void ScribeWriteToSpan(ref " + SCW + " s)");
+        sb.AppendLine(inner + "{");
+        if (model.IsUnion)
+        {
+            EmitWriteUnionBody(model, sb, inner + "    ", emittedTypes, true);
+        }
+        else
+        {
+            EmitWriteBody(model, sb, inner + "    ", emittedTypes, true);
+        }
+
+        sb.AppendLine(inner + "}");
+        sb.AppendLine(inner + "/// <summary>Reads a value from a span cursor (source-generated span fast path).</summary>");
+        sb.AppendLine(inner + "/// <param name=\"s\">The span cursor to advance.</param>");
+        sb.AppendLine(inner + "/// <param name=\"options\">Safety limits, or <c>null</c> for the defaults.</param>");
+        sb.AppendLine(inner + "/// <returns>The decoded value.</returns>");
+        sb.AppendLine(inner + "internal " + hidingModifier + "static " + model.Name + " ScribeReadFromSpan(ref " + SCR + " s, " + SO + "? options = null)");
+        sb.AppendLine(inner + "{");
+        if (model.IsUnion)
+        {
+            EmitReadUnionBody(model, sb, inner + "    ", emittedTypes, true);
+        }
+        else
+        {
+            EmitReadBody(model, sb, inner + "    ", emittedTypes, true);
         }
 
         sb.AppendLine(inner + "}");
@@ -196,12 +228,12 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
         sb.AppendLine(inner + "/// <summary>Serializes this value directly into a destination span and returns the bytes written (source-generated span fast path).</summary>");
         sb.AppendLine(inner + "/// <param name=\"destination\">The destination span. Must be large enough for the encoded form.</param>");
         sb.AppendLine(inner + "/// <returns>The number of bytes written.</returns>");
-        sb.AppendLine(inner + "public " + hidingModifier + "int ScribeSerializeToSpan(global::System.Span<byte> destination) => " + SS + ".SerializeGeneratedToSpan(this, destination, static (s, self) => self.ScribeWriteTo(s));");
+        sb.AppendLine(inner + "public " + hidingModifier + "int ScribeSerializeToSpan(global::System.Span<byte> destination) => " + SS + ".SerializeGeneratedToSpanCursor(this, destination, static (" + model.Name + " self, ref " + SCW + " w) => self.ScribeWriteToSpan(ref w));");
         sb.AppendLine(inner + "/// <summary>Deserializes a value from a span (source-generated span fast path).</summary>");
         sb.AppendLine(inner + "/// <param name=\"data\">The encoded bytes.</param>");
         sb.AppendLine(inner + "/// <param name=\"options\">Safety limits, or <c>null</c> for the defaults.</param>");
         sb.AppendLine(inner + "/// <returns>The decoded value.</returns>");
-        sb.AppendLine(inner + "public " + hidingModifier + "static " + model.Name + " ScribeDeserializeSpan(global::System.ReadOnlySpan<byte> data, " + SO + "? options = null) => " + SS + ".DeserializeGeneratedSpan(data, options, static (s, o) => " + model.Name + ".ScribeReadFrom(s, o));");
+        sb.AppendLine(inner + "public " + hidingModifier + "static " + model.Name + " ScribeDeserializeSpan(global::System.ReadOnlySpan<byte> data, " + SO + "? options = null) => " + SS + ".DeserializeGeneratedSpanCursor(data, options, static (ref " + SCR + " r, " + SO + "? o) => " + model.Name + ".ScribeReadFromSpan(ref r, o));");
         sb.AppendLine(indent + "}");
 
         foreach (var container in model.Containers)

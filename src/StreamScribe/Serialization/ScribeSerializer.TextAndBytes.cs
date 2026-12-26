@@ -15,7 +15,12 @@ public static partial class ScribeSerializer
         {
             ScribeTextEncoding.Utf8 => Encoding.UTF8,
             ScribeTextEncoding.Ascii => Encoding.ASCII,
-            ScribeTextEncoding.Latin1 => Encoding.Latin1,
+            ScribeTextEncoding.Latin1 =>
+#if STREAMSCRIBE_NETSTANDARD21
+                ScribeEncodings.Latin1,
+#else
+                Encoding.Latin1,
+#endif
             ScribeTextEncoding.Utf16 => member.Endian == Endian.Big ? Encoding.BigEndianUnicode : Encoding.Unicode,
             _ => throw new ScribeSerializationException($"Member '{member.Name}' uses unknown TextEncoding.{member.TextEncoding}."),
         };

@@ -104,7 +104,7 @@ internal sealed unsafe class PointerWriteContext : IWriteContext, IStreamContext
     /// <inheritdoc/>
     public IWriteContext WriteDoubleBigEndian(double value)
     {
-        BinaryPrimitives.WriteDoubleBigEndian(RemainingSpan(sizeof(double)), value);
+        ScribeFloatPrimitives.WriteDoubleBigEndian(RemainingSpan(sizeof(double)), value);
         _written += sizeof(double);
         return this;
     }
@@ -112,7 +112,7 @@ internal sealed unsafe class PointerWriteContext : IWriteContext, IStreamContext
     /// <inheritdoc/>
     public IWriteContext WriteDoubleLittleEndian(double value)
     {
-        BinaryPrimitives.WriteDoubleLittleEndian(RemainingSpan(sizeof(double)), value);
+        ScribeFloatPrimitives.WriteDoubleLittleEndian(RemainingSpan(sizeof(double)), value);
         _written += sizeof(double);
         return this;
     }
@@ -176,7 +176,7 @@ internal sealed unsafe class PointerWriteContext : IWriteContext, IStreamContext
     /// <inheritdoc/>
     public IWriteContext WriteSingleBigEndian(float value)
     {
-        BinaryPrimitives.WriteSingleBigEndian(RemainingSpan(sizeof(float)), value);
+        ScribeFloatPrimitives.WriteSingleBigEndian(RemainingSpan(sizeof(float)), value);
         _written += sizeof(float);
         return this;
     }
@@ -184,7 +184,7 @@ internal sealed unsafe class PointerWriteContext : IWriteContext, IStreamContext
     /// <inheritdoc/>
     public IWriteContext WriteSingleLittleEndian(float value)
     {
-        BinaryPrimitives.WriteSingleLittleEndian(RemainingSpan(sizeof(float)), value);
+        ScribeFloatPrimitives.WriteSingleLittleEndian(RemainingSpan(sizeof(float)), value);
         _written += sizeof(float);
         return this;
     }

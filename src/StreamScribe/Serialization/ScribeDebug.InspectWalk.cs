@@ -291,10 +291,18 @@ public static partial class ScribeDebug
             var slice = Data.Span.Slice(from, to - from);
             if (slice.Length > MaxInspectHexBytes)
             {
+#if STREAMSCRIBE_NETSTANDARD21
+                return ScribeHex.ToHexString(slice.Slice(0, MaxInspectHexBytes)).ToLowerInvariant() + "…";
+#else
                 return Convert.ToHexString(slice.Slice(0, MaxInspectHexBytes)).ToLowerInvariant() + "…";
+#endif
             }
 
+#if STREAMSCRIBE_NETSTANDARD21
+            return ScribeHex.ToHexString(slice).ToLowerInvariant();
+#else
             return Convert.ToHexString(slice).ToLowerInvariant();
+#endif
         }
     }
 
@@ -374,7 +382,11 @@ public static partial class ScribeDebug
         }
 
         var shown = bytes.Length > 8 ? bytes.AsSpan(0, 8) : bytes.AsSpan();
+#if STREAMSCRIBE_NETSTANDARD21
+        var hex = ScribeHex.ToHexString(shown).ToLowerInvariant();
+#else
         var hex = Convert.ToHexString(shown).ToLowerInvariant();
+#endif
         return bytes.Length > 8 ? hex + "…" : hex;
     }
 }

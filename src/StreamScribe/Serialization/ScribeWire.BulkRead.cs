@@ -205,11 +205,11 @@ public static partial class ScribeWire
             var span = memory.ReadSpanExact(count * sizeof(float));
             if (endian == Endian.Little)
             {
-                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(i * sizeof(float)));
+                for (var i = 0; i < count; i++) result[i] = ScribeFloatPrimitives.ReadSingleLittleEndian(span.Slice(i * sizeof(float)));
             }
             else
             {
-                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadSingleBigEndian(span.Slice(i * sizeof(float)));
+                for (var i = 0; i < count; i++) result[i] = ScribeFloatPrimitives.ReadSingleBigEndian(span.Slice(i * sizeof(float)));
             }
 
             return result;
@@ -235,11 +235,11 @@ public static partial class ScribeWire
             var span = memory.ReadSpanExact(count * sizeof(double));
             if (endian == Endian.Little)
             {
-                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadDoubleLittleEndian(span.Slice(i * sizeof(double)));
+                for (var i = 0; i < count; i++) result[i] = ScribeFloatPrimitives.ReadDoubleLittleEndian(span.Slice(i * sizeof(double)));
             }
             else
             {
-                for (var i = 0; i < count; i++) result[i] = BinaryPrimitives.ReadDoubleBigEndian(span.Slice(i * sizeof(double)));
+                for (var i = 0; i < count; i++) result[i] = ScribeFloatPrimitives.ReadDoubleBigEndian(span.Slice(i * sizeof(double)));
             }
 
             return result;

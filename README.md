@@ -51,7 +51,7 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 3.2.0
+dotnet add package StreamScribe --version 3.3.0
 ```
 
 ## Ports in other languages
@@ -67,6 +67,7 @@ the same frozen golden vectors:
 | TypeScript | `@mar3ksoftware/streamscribe` (npm) | `npm install @mar3ksoftware/streamscribe` | [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) |
 | Python | `streamscribe` (PyPI) | `pip install streamscribe` | [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) |
 | Go | `github.com/mar3ksoftware/streamscribe-go/v3` (module) | `go get github.com/mar3ksoftware/streamscribe-go/v3` | [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) |
+| Dart | `streamscribe` (pub.dev) | `dart pub add streamscribe` | [StreamScribe.Dart](https://github.com/mar3ksoftware/StreamScribe.Dart) |
 
 - **TypeScript** — zero runtime dependencies; Node ≥ 18 and Bun ≥ 1.1 (the `bun` export
   condition resolves to the TypeScript sources directly). Full parity with this implementation,
@@ -82,6 +83,12 @@ the same frozen golden vectors:
   in both directions. Brotli needs an external codec (the standard library has none);
   LZ4 is pure Go. All six .NET layout-hash goldens and the G1–G8 wire vectors reproduce
   byte-identically.
+- **Dart** — zero runtime dependencies; Dart SDK ≥ 3.0 (Flutter included). Rows are
+  `Map<String, Object?>` against `ModelDef`/`FieldDef` data definitions. Full parity
+  including framing (with LZ4 compression), JSON projection, the schema IDL, tagged
+  unknown-field preservation, baselines, inspect and schema export; Brotli needs a
+  caller-supplied codec (Dart has none bundled). All six .NET layout-hash goldens and
+  the G1–G8 wire vectors reproduce byte-identically.
 
 ## Quick start
 
@@ -695,7 +702,7 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 3.2.0
+dotnet tool install --global StreamScribe.Tool --version 3.3.0
 ```
 
 | Command | Behavior |
@@ -706,6 +713,7 @@ dotnet tool install --global StreamScribe.Tool --version 3.2.0
 | `streamscribe baseline verify BASELINE DLL TYPE [TYPE ...] [--all]` | `VerifyBaseline` against types loaded from your assembly (`--all` = every annotated type in it) |
 | `streamscribe inspect DLL TYPE CAPTURE [--json] [--offset N] [--length N] [--frame N\|all] [--prefix u8\|u16\|u32] [--endian little\|big]` | Annotated hex-dump (`ScribeDebug.Inspect`), structured JSON (`InspectEntries`), a byte slice, or one/all frame payloads of a framed capture |
 | `streamscribe schema json\|ts\|python\|go\|rust\|dart\|kotlin\|csharp\|proto\|ts-model\|python-model\|go-model DLL TYPE [--out FILE]` | JSON Schema / TypeScript / Python dataclasses / Go structs / Rust serde structs / Dart classes / Kotlin data classes / annotated C# model classes / proto3 schema / annotated TypeScript `defineModel` / annotated Python `@scribe_model` dataclasses / annotated Go `scribe`-tagged structs for the model |
+| `streamscribe schema idl FILE.scribe [--format F] [--model M] [--out FILE]` | Parse a `.scribe` schema IDL file (see `docs/SCHEMA-IDL.md`) and emit any of the formats above |
 | `streamscribe layout DLL TYPE [TYPE ...] [--all]` | Wire layout per type (`DumpLayout`) |
 | `streamscribe hash DLL TYPE [TYPE ...] [--all]` | Layout hash per type (`LayoutHash`) |
 | `streamscribe scan CAPTURE [--prefix u8\|u16\|u32] [--endian little\|big] [--json]` | Lists frames in a framed capture (`ScanFrames`); exit 1 on a truncated frame |
@@ -720,6 +728,8 @@ Type names are full type names (nested types use `+`, as in `Type.FullName`). As
 ## StreamScribe.Studio
 
 **StreamScribe.Studio** (`tools/StreamScribe.Studio`) is a cross-platform graphical debugger for captures — the visual counterpart of the `streamscribe` CLI above. Load a model assembly and a capture (a static file, the built-in 26-frame demo, a growing file tail, a TCP listener, or a serial port), then scan frames and tagged fields, decode members interactively next to a synchronized hex view, search bytes or text, diff two captures byte-by-byte, watch a field's values across frames, and verify wire baselines. The schema preview exports JSON Schema and TypeScript/Python/Go/Rust/Dart/Kotlin/C# — plain, or in annotated model form with the **Annotate** toggle.
+
+<!-- Studio screenshots: embed maintainer-provided captures here (files in tools/StreamScribe.Studio/screenshots/, see that folder's README for naming/sizing). Replace this comment with ![caption](tools/StreamScribe.Studio/screenshots/NN-name.png) embeds + one-line captions; delete the comment once images are in. -->
 
 Prebuilt self-contained binaries (Windows, Linux and macOS; x64 and ARM64; no .NET runtime required) are attached to [GitHub releases](https://github.com/mar3ksoftware/StreamScribe/releases). To run it from source instead:
 
@@ -774,7 +784,7 @@ The xUnit suite covers the stream primitives, the reflection serializer, generat
 - `samples/TrimSmoke` — trimmed-publish smoke sample for the generated path. CI enables trimming/NativeAOT through the conditional `ScribeSmokeTrim`/`ScribeSmokeAot` properties in its csproj rather than `-p:PublishTrimmed=true`/`-p:PublishAot=true` on the command line — command-line properties are global and would be forced onto the netstandard2.0 `StreamScribe.Generators` project, failing the publish with NETSDK1207 (see the comment in `TrimSmoke.csproj`).
 - `samples/Compat230` — published-2.3.0 golden-bytes compatibility check (see its README).
 - `samples/CrossLanguage/TypeScript` — reference wire-format decoder that decodes the G1 golden vector.
-- Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm), the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI), and the Go port in [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) (`github.com/mar3ksoftware/streamscribe-go/v3`) — all byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
+- Language ports are not in this repo: the TypeScript port lives in [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) (`@mar3ksoftware/streamscribe` on npm), the Python port in [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) (`streamscribe` on PyPI), and the Go port in [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) (`github.com/mar3ksoftware/streamscribe-go/v3`), and the Dart port in [StreamScribe.Dart](https://github.com/mar3ksoftware/StreamScribe.Dart) (`streamscribe` on pub.dev) — all byte-compatible with this implementation and verified against the same golden vectors. Each language port is its own library/repo; this repo remains the source of truth for the wire format (`docs/WIRE-SPEC.md` + golden vectors). See [Ports in other languages](#ports-in-other-languages).
 - `tools/StreamScribe.Tool` — the `streamscribe` dotnet tool: `baseline compare`/`verify`, `inspect`, `schema` export.
 - `tools/StreamScribe.Studio` — graphical cross-platform (Avalonia) capture debugger (see [StreamScribe.Studio](#streamscribestudio)).
 - `docs/WIRE-SPEC.md` — the byte-level encoding contract both backends implement.

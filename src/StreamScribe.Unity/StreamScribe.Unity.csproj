@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- StreamScribe.Unity: the same library sources compiled for netstandard2.1
+       so the resulting StreamScribe.dll can be dropped into a Unity project
+       (UPM package under unity/com.mar3ksoftware.streamscribe). The library
+       sources carry a few APIs that do not exist on netstandard2.1 (System.Half,
+       hardware intrinsics, System.IO.Pipelines framing, BrotliStream); those
+       sites are guarded with STREAMSCRIBE_NETSTANDARD21 / NET5_0_OR_GREATER or
+       removed below, and CompatibilityShims.cs fills the remaining gaps.
+       Build: dotnet build src/StreamScribe.Unity -c Release
+       Output: bin/Release/netstandard2.1/StreamScribe.dll (copy into the
+       Unity package's Plugins/ folder). -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <AssemblyName>StreamScribe</AssemblyName>
+    <RootNamespace>StreamScribe</RootNamespace>
+    <DefineConstants>$(DefineConstants);STREAMSCRIBE_NETSTANDARD21</DefineConstants>
+    <NoWarn>$(NoWarn);CS1591;CS1574;SYSLIB0051</NoWarn>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Deterministic, dependency-free: no SourceLink (netstandard2.1 build
+         must stay a plain drop-in DLL for Unity). -->
+    <PublishRepositoryUrl>false</PublishRepositoryUrl>
+    <EmbedUntrackedSources>false</EmbedUntrackedSources>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- All library sources (including this project's shim file, picked up by
+         the default glob). obj/bin of the main project are excluded so their
+         generated files cannot collide with this build. -->
+    <Compile Include="..\StreamScribe\**\*.cs" LinkBase="StreamScribe" />
+    <Compile Remove="..\StreamScribe\obj\**\*.cs" />
+    <Compile Remove="..\StreamScribe\bin\**\*.cs" />
+    <!-- Not available on netstandard2.1 / in Unity: Pipelines framing, the
+         BrotliStream-backed converter, and the System.Text.Json projection
+         (Unity has no System.Text.Json; the NuGet netstandard2.1 asset pulls
+         it in as a package instead). Everything else (framing over Stream,
+         LZ4 + CRC converters) works unchanged. -->
+    <Compile Remove="..\StreamScribe\Serialization\ScribePipeFraming.cs" />
+    <Compile Remove="..\StreamScribe\Serialization\ScribeBrotliConverter.cs" />
+    <Compile Remove="..\StreamScribe\Serialization\ScribeJson.cs" />
+  </ItemGroup>
+
+</Project>

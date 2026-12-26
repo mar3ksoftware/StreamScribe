@@ -61,6 +61,10 @@ jobs:
           Write-Host "::error::Missing lib/net11.0 payload in $($pkg.Name)"
           throw 'Missing lib/net11.0 payload in ' + $pkg.Name
         }
+        if (-not (@($entries | Where-Object { $_ -like 'lib/netstandard2.1/*' }).Count -ge 1)) {
+          Write-Host "::error::Missing lib/netstandard2.1 payload in $($pkg.Name)"
+          throw 'Missing lib/netstandard2.1 payload in ' + $pkg.Name
+        }
         Write-Host "OK: $($pkg.Name) carries the generator and the target libs."
 
   trim-smoke:
@@ -154,3 +158,18 @@ jobs:
           throw 'Missing tools/*/any/StreamScribe.dll in ' + $pkg.Name
         }
         Write-Host "OK: $($pkg.Name) carries the tool and the library."
+
+  fuzz-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '11.0.x'
+    - name: Build fuzz harness
+      run: dotnet build samples/FuzzSmoke/FuzzSmoke.csproj -c Release
+    - name: Run deterministic fuzz smoke (seeded corpus mutations)
+      run: dotnet samples/FuzzSmoke/bin/Release/net10.0/FuzzSmoke.dll --seed 1234 --count 20000

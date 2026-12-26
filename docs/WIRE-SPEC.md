@@ -201,12 +201,45 @@ with `ArgumentException` before emitting any bytes, a tag that is both known
 and reserved is a caller error (`ArgumentException`), and reserved tags
 present in a message are skipped exactly like unknown entries.
 
-## 15. Non-goals (future work)
+Frame compression (`ScribeFramingOptions.Compression = Lz4`, all ports): each
+frame payload is wrapped before the length prefix as VarUInt32 original length +
+VarUInt32 compressed length + raw LZ4 block (the section 11 LZ4 block form; an empty
+payload is two zero prefixes). The length prefix then covers the compressed
+bytes; scanners report the compressed on-wire lengths. Both lengths are capped
+at `MaxArrayLength` on read, trailing bytes after the block are rejected, and
+the default (`None`) writes payloads verbatim — byte-identical to earlier
+releases.
+
+Determinism: equal values always produce identical bytes. The model surface
+has no dictionary/map members; members serialize in declaration (order) sequence,
+bit groups pack at their offsets, and tagged-envelope writers sort by tag.
+There is no enumeration-order dependence anywhere in the format.
+
+Unknown-field preservation (`ReadAllFields`/`WriteAllFields` in .NET,
+`readAllFields`/`writeAllFields` in the ports): a tagged message can be read
+into its full field list (payloads copied out), modified, and rewritten in wire
+order — unknown fields survive the round-trip. This is the write-side dual of
+the skip-unknown-entries read policy above.
+
+## 15. JSON projection (informative)
+
+The JSON mapping (`ScribeJson` in .NET; `serializeJson`/`deserializeJson` in
+the ports) is not part of the wire format — it renders a model value as JSON
+text and back: member names become property names in declaration order;
+`When`-gated members are omitted when false; `Optional` members are omitted at
+the CLR default and default when absent; unknown/read-missing properties are
+lenient. Unions are `{"tag": CaseName, "value": {...}}`; enums are numbers;
+`byte[]` is base64; `Guid`/`DateTime`/`DateTimeOffset`/`TimeSpan`/`char` are
+strings (invariant "o"/"c" forms; `DateTimeOffset` uses clock ticks);
+`decimal` crosses as a number; non-finite floats and converter members throw.
+64-bit integers cross as JSON numbers.
+
+## 16. Non-goals (future work)
 
 Cross-language libraries: each language port is its own library and
 repository — TypeScript: [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript)
 (npm `@mar3ksoftware/streamscribe`, 3.0); Python: [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python)
-(PyPI `streamscribe`, 3.0). This repo remains the source of truth for the format (this document +
+(PyPI `streamscribe`); Go: streamscribe-go module; Dart: StreamScribe.Dart. This repo remains the source of truth for the format (this document +
 the golden vectors); ports copy the vectors as fixtures and must never
 change the format independently. (A minimal hand-written decoder sample
 also lives in `samples/CrossLanguage/TypeScript`.)

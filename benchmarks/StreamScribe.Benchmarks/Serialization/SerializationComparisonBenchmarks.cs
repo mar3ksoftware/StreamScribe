@@ -137,6 +137,19 @@ public class SerializationComparisonBenchmarks
         return BenchPlayerScribe.ScribeDeserialize(_scribeBytes);
     }
 
+    // Span-cursor generated paths (3.3): direct cursor writes/reads.
+    [Benchmark]
+    public int Scribe_Generated_SerializeToSpan()
+    {
+        return _scribe.ScribeSerializeToSpan(_spanBuffer.AsSpan());
+    }
+
+    [Benchmark]
+    public BenchPlayerScribe Scribe_Generated_DeserializeSpan()
+    {
+        return BenchPlayerScribe.ScribeDeserializeSpan(_scribeBytes.AsSpan());
+    }
+
     // 3.0 span-first paths: pooled staging write + zero-copy memory read.
     [Benchmark]
     public int Scribe_SerializeTo()

@@ -18,6 +18,32 @@ internal sealed partial class SpanPacket
     [ScribeField(3)] public byte[] Blob { get; set; } = [];
 }
 
+[ScribeSerializable]
+internal sealed partial class SpanOuterPacket
+{
+    [ScribeField(0)] public SpanPacket Inner { get; set; } = new SpanPacket();
+
+    [ScribeField(1)] public int Tail { get; set; }
+}
+
+// Deliberately NOT partial: no generated code exists for this type, so a
+// generated outer model must serialize it through the span-cursor fallback.
+[ScribeSerializable]
+internal sealed class SpanPlainInner
+{
+    [ScribeField(0)] public int X { get; set; }
+
+    [ScribeField(1)] public string Y { get; set; } = "";
+}
+
+[ScribeSerializable]
+internal sealed partial class SpanOuterPlainPacket
+{
+    [ScribeField(0)] public SpanPlainInner Inner { get; set; } = new SpanPlainInner();
+
+    [ScribeField(1)] public int Tail { get; set; }
+}
+
 public sealed class ScribeSpanPathTests
 {
     private static SpanPacket MakePacket(int blobSize)
@@ -216,6 +242,52 @@ public sealed class ScribeSpanPathTests
         var back = SpanPacket.ScribeDeserializeSpan(buffer.AsSpan(0, written));
         Assert.Equal(value.Id, back.Id);
         Assert.Equal(value.Blob, back.Blob);
+    }
+
+    [Fact]
+    public void Generated_SpanCursor_Nested_Generated_Roundtrip()
+    {
+        // Outer generated span-cursor code calls the nested generated
+        // span-cursor writer directly (no ScribeSerializer hop).
+        var value = new SpanOuterPacket { Inner = MakePacket(64), Tail = -7 };
+        var expected = ScribeSerializer.Serialize(value);
+
+        var buffer = new byte[expected.Length];
+        var written = value.ScribeSerializeToSpan(buffer.AsSpan());
+
+        Assert.Equal(expected.Length, written);
+        Assert.Equal(expected, buffer);
+
+        var back = SpanOuterPacket.ScribeDeserializeSpan(buffer.AsSpan(0, written));
+        Assert.Equal(-7, back.Tail);
+        Assert.Equal(42, back.Inner.Id);
+        Assert.Equal("span-path", back.Inner.Name);
+        Assert.Equal(value.Inner.Blob, back.Inner.Blob);
+    }
+
+    [Fact]
+    public void Generated_SpanCursor_Nested_Plain_Fallback_Roundtrip()
+    {
+        // SpanPlainInner has no generated code: the outer span-cursor writer
+        // must fall back to ScribeSerializer over the cursor, byte-identical
+        // to the reflection serialization of the whole graph.
+        var value = new SpanOuterPlainPacket
+        {
+            Inner = new SpanPlainInner { X = 5, Y = "plain" },
+            Tail = 9,
+        };
+        var expected = ScribeSerializer.Serialize(value);
+
+        var buffer = new byte[expected.Length];
+        var written = value.ScribeSerializeToSpan(buffer.AsSpan());
+
+        Assert.Equal(expected.Length, written);
+        Assert.Equal(expected, buffer);
+
+        var back = SpanOuterPlainPacket.ScribeDeserializeSpan(buffer.AsSpan(0, written));
+        Assert.Equal(9, back.Tail);
+        Assert.Equal(5, back.Inner.X);
+        Assert.Equal("plain", back.Inner.Y);
     }
 
     private sealed class ShortSpanWriter(int maxSpan) : IBufferWriter<byte>

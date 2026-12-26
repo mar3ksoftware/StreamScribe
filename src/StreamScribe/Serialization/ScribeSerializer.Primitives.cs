@@ -28,12 +28,14 @@ public static partial class ScribeSerializer
             raw = Convert.ChangeType(raw, codecType);
         }
 
+#if !STREAMSCRIBE_NETSTANDARD21
         if (codecType == typeof(Half))
         {
             RequireDefaultFormat(format, label, codecType);
             stream.WriteHalf((Half)raw, endian);
             return;
         }
+#endif
 
         if (codecType == typeof(Guid))
         {
@@ -136,10 +138,12 @@ public static partial class ScribeSerializer
         Endian endian,
         ScribeFormat format)
     {
+#if !STREAMSCRIBE_NETSTANDARD21
         if (codecType == typeof(Half))
         {
             return stream.ReadHalf(endian);
         }
+#endif
 
         if (codecType == typeof(Guid))
         {

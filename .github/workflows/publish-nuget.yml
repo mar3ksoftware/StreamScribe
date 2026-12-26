@@ -1,0 +1,40 @@
+name: Publish NuGet
+
+on:
+  push:
+    tags: [ "v*", "[0-9]*" ]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Build
+        run: dotnet build -c Release
+      - name: Test
+        run: dotnet test -c Release --no-build
+      - name: Pack library and tool
+        run: |
+          dotnet pack src/StreamScribe/StreamScribe.csproj -c Release -o artifacts
+          dotnet pack tools/StreamScribe.Tool/StreamScribe.Tool.csproj -c Release -o artifacts
+      - name: Verify analyzer payload in the library nupkg
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem artifacts/StreamScribe.*.nupkg -Exclude *Tool* | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($pkg.FullName)
+          try { $entries = @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
+          if (-not ($entries -contains 'analyzers/dotnet/cs/StreamScribe.Generators.dll')) {
+            throw 'Missing analyzers/dotnet/cs/StreamScribe.Generators.dll in ' + $pkg.Name
+          }
+          if (-not (@($entries | Where-Object { $_ -like 'lib/net11.0/*' }).Count -ge 1)) {
+            throw 'Missing lib/net11.0 payload in ' + $pkg.Name
+          }
+          Write-Host "OK: $($pkg.Name) carries the generator and the target libs."
+      - name: Push to NuGet
+        run: dotnet nuget push artifacts/*.nupkg --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

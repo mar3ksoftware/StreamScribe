@@ -249,7 +249,7 @@ public static partial class ScribeWire
     }
 
     /// <summary>
-    /// Reads a <c>DateTimeOffset</c> member written by <see cref="WriteDateTimeOffset"/>.
+    /// Reads a <c>DateTimeOffset</c> member written by <see cref="WriteDateTimeOffset(IWriteContext, DateTimeOffset, Endian)"/>.
     /// </summary>
     /// <param name="stream">The stream to read from.</param>
     /// <param name="endian">The byte order.</param>
@@ -286,7 +286,7 @@ public static partial class ScribeWire
     }
 
     /// <summary>
-    /// Reads a <c>decimal</c> member written by <see cref="WriteDecimal"/>.
+    /// Reads a <c>decimal</c> member written by <see cref="WriteDecimal(IWriteContext, decimal, Endian)"/>.
     /// </summary>
     /// <param name="stream">The stream to read from.</param>
     /// <param name="endian">The byte order.</param>

@@ -43,7 +43,7 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
     public IWriteContext WriteDoubleBigEndian(double value)
     {
         Span<byte> buffer = stackalloc byte[sizeof(double)];
-        BinaryPrimitives.WriteDoubleBigEndian(buffer, value);
+        ScribeFloatPrimitives.WriteDoubleBigEndian(buffer, value);
         InsertBytes(buffer);
         return this;
     }
@@ -51,7 +51,7 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
     public IWriteContext WriteDoubleLittleEndian(double value)
     {
         Span<byte> buffer = stackalloc byte[sizeof(double)];
-        BinaryPrimitives.WriteDoubleLittleEndian(buffer, value);
+        ScribeFloatPrimitives.WriteDoubleLittleEndian(buffer, value);
         InsertBytes(buffer);
         return this;
     }
@@ -113,7 +113,7 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
     public IWriteContext WriteSingleBigEndian(float value)
     {
         Span<byte> buffer = stackalloc byte[sizeof(float)];
-        BinaryPrimitives.WriteSingleBigEndian(buffer, value);
+        ScribeFloatPrimitives.WriteSingleBigEndian(buffer, value);
         InsertBytes(buffer);
         return this;
     }
@@ -121,7 +121,7 @@ internal abstract class ReadWriteContext(IEnumerable<byte> context) : ReadContex
     public IWriteContext WriteSingleLittleEndian(float value)
     {
         Span<byte> buffer = stackalloc byte[sizeof(float)];
-        BinaryPrimitives.WriteSingleLittleEndian(buffer, value);
+        ScribeFloatPrimitives.WriteSingleLittleEndian(buffer, value);
         InsertBytes(buffer);
         return this;
     }

@@ -39,6 +39,10 @@ public sealed partial class ScribeGenerator : IIncrementalGenerator
 
     private const string IRC = "global::StreamScribe.Stream.Generic.IReadContext";
 
+    private const string SCW = "global::StreamScribe.Serialization.ScribeSpanWriter";
+
+    private const string SCR = "global::StreamScribe.Serialization.ScribeSpanReader";
+
     private const string ISC = "global::StreamScribe.Stream.Generic.IStreamContext";
 
     private static string EscapeLiteral(string value)

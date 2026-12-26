@@ -168,6 +168,11 @@ public static class ScribeFraming
     {
         ArgumentNullException.ThrowIfNull(destination);
         var payload = ScribeSerializer.Serialize(value);
+        if (framing.Compression == ScribeFrameCompression.Lz4)
+        {
+            payload = CompressFramePayload(payload);
+        }
+
         CheckPayloadLength(payload.Length, framing);
         var header = new byte[FrameHeaderSize(framing.LengthPrefix)];
         WriteFrameLength(header, payload.Length, framing);
@@ -213,6 +218,11 @@ public static class ScribeFraming
                 await source.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
             }
 
+            if (framing.Compression == ScribeFrameCompression.Lz4)
+            {
+                payload = DecompressFramePayload(payload, limits);
+            }
+
             yield return ScribeSerializer.Deserialize<T>(payload, options);
         }
     }
@@ -233,6 +243,11 @@ public static class ScribeFraming
         if (length > 0)
         {
             await source.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (framing.Compression == ScribeFrameCompression.Lz4)
+        {
+            payload = DecompressFramePayload(payload, limits);
         }
 
         return payload;
@@ -313,6 +328,113 @@ public static class ScribeFraming
         }
     }
 
+    internal static byte[] CompressFramePayload(ReadOnlySpan<byte> payload)
+    {
+        if (payload.IsEmpty)
+        {
+            return new byte[] { 0, 0 };
+        }
+
+        var compressed = ScribeLz4Block.Encode(payload);
+        var buffer = new byte[VarUInt32Size((uint)payload.Length) + VarUInt32Size((uint)compressed.Length) + compressed.Length];
+        var pos = 0;
+        pos += WriteFrameVarUInt32(buffer, pos, (uint)payload.Length);
+        pos += WriteFrameVarUInt32(buffer, pos, (uint)compressed.Length);
+        compressed.AsSpan().CopyTo(buffer.AsSpan(pos));
+        return buffer;
+    }
+
+    internal static byte[] DecompressFramePayload(ReadOnlySpan<byte> payload, ScribeSerializerOptions limits)
+    {
+        var pos = 0;
+        var originalLength = ReadFrameVarUInt32(payload, ref pos);
+        if (originalLength > (uint)limits.MaxArrayLength)
+        {
+            throw new ScribeSerializationException(
+                $"Compressed frame declares {originalLength} original bytes, which exceeds the maximum of {limits.MaxArrayLength}.");
+        }
+
+        var compressedLength = ReadFrameVarUInt32(payload, ref pos);
+        if (compressedLength > (uint)(payload.Length - pos))
+        {
+            throw new ScribeSerializationException("Truncated compressed frame payload.");
+        }
+
+        if ((uint)(payload.Length - pos) != compressedLength)
+        {
+            throw new ScribeSerializationException("Compressed frame payload has trailing bytes after the compressed block.");
+        }
+
+        if (compressedLength == 0)
+        {
+            if (originalLength != 0)
+            {
+                throw new ScribeSerializationException(
+                    $"Compressed frame declares {originalLength} original bytes but carries no compressed data.");
+            }
+
+            return [];
+        }
+
+        return ScribeLz4Block.Decode(payload.Slice(pos, (int)compressedLength), (int)originalLength);
+    }
+
+    private static int VarUInt32Size(uint value)
+    {
+        var size = 1;
+        while (value >= 0x80)
+        {
+            value >>= 7;
+            size++;
+        }
+
+        return size;
+    }
+
+    private static int WriteFrameVarUInt32(byte[] buffer, int pos, uint value)
+    {
+        var start = pos;
+        while (value >= 0x80)
+        {
+            buffer[pos++] = (byte)(value | 0x80);
+            value >>= 7;
+        }
+
+        buffer[pos++] = (byte)value;
+        return pos - start;
+    }
+
+    private static uint ReadFrameVarUInt32(ReadOnlySpan<byte> payload, ref int pos)
+    {
+        uint result = 0;
+        var shift = 0;
+        while (true)
+        {
+            if (pos >= payload.Length)
+            {
+                throw new ScribeSerializationException("Truncated compressed frame header.");
+            }
+
+            var b = payload[pos++];
+            if (shift == 28 && (b & 0x7F) > 0x0F)
+            {
+                throw new ScribeSerializationException("Invalid VarUInt32 in compressed frame header.");
+            }
+
+            result |= (uint)(b & 0x7F) << shift;
+            if ((b & 0x80) == 0)
+            {
+                return result;
+            }
+
+            shift += 7;
+            if (shift > 28)
+            {
+                throw new ScribeSerializationException("Invalid VarUInt32 in compressed frame header.");
+            }
+        }
+    }
+
     /// <summary>
     /// Scans a buffer of concatenated length-prefixed frames and reports where
     /// each frame starts, without decoding any payload.
@@ -324,6 +446,9 @@ public static class ScribeFraming
     /// yields an empty list. Pair each entry's
     /// <see cref="ScribeFrameInfo.PayloadOffset"/>/<see cref="ScribeFrameInfo.DeclaredLength"/>
     /// with <c>ScribeSerializer.Deserialize</c> to decode frame by frame.
+    /// When <see cref="ScribeFramingOptions.Compression"/> is
+    /// <see cref="ScribeFrameCompression.Lz4"/>, declared lengths and payload
+    /// slices are the compressed on-wire bytes; decompress before decoding.
     /// </remarks>
     /// <param name="data">The complete captured bytes to scan.</param>
     /// <param name="framing">Length-prefix options, or <c>null</c> for <see cref="ScribeFramingOptions.Default"/> (4-byte little-endian).</param>

@@ -156,6 +156,13 @@ packet (`pkt #n @HH:mm:ss.fffZ`) in the Frames list.
 
 The toolbar's **Live source** row covers streaming input; see §11.
 
+**Network capture** is the fourth live source: choose **Network capture**,
+refresh the interface list, pick an interface, optionally type a BPF filter
+(e.g. `udp port 9000`), and press **Start live**. Decoded payloads appear as
+they arrive (Ethernet/VLAN + IPv4/IPv6, TCP/UDP payloads are extracted). This
+needs the system capture library — libpcap on Linux/macOS, Npcap on Windows —
+and usually elevated privileges; when the library is missing or access is
+denied, the status line reports it and the rest of Studio is unaffected.
 ### 4.5 Drag & drop and Recent files
 
 Drop an assembly DLL, a capture, a pcap/pcapng or a session/share JSON file
@@ -324,6 +331,9 @@ type in the right pane:
 - **Copy share payload to clipboard / Save share file…** — §9.
 - **Toggle light/dark theme** — switches the Fluent theme; remembered.
 
+**Show decoded diff** merges the A/B decoded trees by member path and lists
+changed, added, and removed members (values and byte spans) — handy for
+comparing two captures of the same message type field by field.
 ## 9. Sessions and sharing
 
 - **File → Save session…** persists the current view — assembly path, type,

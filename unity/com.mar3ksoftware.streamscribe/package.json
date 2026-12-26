@@ -1,0 +1,23 @@
+{
+  "name": "com.mar3ksoftware.streamscribe",
+  "version": "3.3.0",
+  "displayName": "StreamScribe",
+  "description": "Schema-driven binary serialization with a frozen, cross-language wire format (C#/TypeScript/Python/Go). Attribute-described models, source-generated fast paths on .NET, framing/tagged envelopes, baselines, and structured inspect tooling.",
+  "category": "Serialization",
+  "unity": "2021.3",
+  "documentationUrl": "https://github.com/mar3ksoftware/StreamScribe/blob/master/docs/UNITY.md",
+  "changelogUrl": "https://github.com/mar3ksoftware/StreamScribe/blob/master/unity/com.mar3ksoftware.streamscribe/CHANGELOG.md",
+  "license": "GPL-3.0-only",
+  "author": {
+    "name": "Marcin Janczak",
+    "url": "https://github.com/mar3ksoftware"
+  },
+  "keywords": [
+    "serialization",
+    "binary",
+    "wire-format",
+    "networking",
+    "span"
+  ],
+  "dependencies": {}
+}

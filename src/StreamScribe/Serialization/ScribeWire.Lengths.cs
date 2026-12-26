@@ -45,7 +45,12 @@ public static partial class ScribeWire
         {
             ScribeTextEncoding.Utf8 => Encoding.UTF8,
             ScribeTextEncoding.Ascii => Encoding.ASCII,
-            ScribeTextEncoding.Latin1 => Encoding.Latin1,
+            ScribeTextEncoding.Latin1 =>
+#if STREAMSCRIBE_NETSTANDARD21
+                ScribeEncodings.Latin1,
+#else
+                Encoding.Latin1,
+#endif
             ScribeTextEncoding.Utf16 => endian == Endian.Big ? Encoding.BigEndianUnicode : Encoding.Unicode,
             _ => throw new ScribeSerializationException($"Unknown TextEncoding.{encoding}."),
         };

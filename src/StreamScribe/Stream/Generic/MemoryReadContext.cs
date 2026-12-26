@@ -146,10 +146,10 @@ internal unsafe sealed class MemoryReadContext : IReadContext, IStreamContext
     }
 
     /// <inheritdoc/>
-    public double ReadDoubleBigEndian() => BinaryPrimitives.ReadDoubleBigEndian(ReadExactSpan(sizeof(double)));
+    public double ReadDoubleBigEndian() => ScribeFloatPrimitives.ReadDoubleBigEndian(ReadExactSpan(sizeof(double)));
 
     /// <inheritdoc/>
-    public double ReadDoubleLittleEndian() => BinaryPrimitives.ReadDoubleLittleEndian(ReadExactSpan(sizeof(double)));
+    public double ReadDoubleLittleEndian() => ScribeFloatPrimitives.ReadDoubleLittleEndian(ReadExactSpan(sizeof(double)));
 
     /// <inheritdoc/>
     public short ReadInt16BigEndian() => BinaryPrimitives.ReadInt16BigEndian(ReadExactSpan(sizeof(short)));
@@ -173,10 +173,10 @@ internal unsafe sealed class MemoryReadContext : IReadContext, IStreamContext
     public sbyte ReadInt8() => (sbyte)ReadUInt8();
 
     /// <inheritdoc/>
-    public float ReadSingleBigEndian() => BinaryPrimitives.ReadSingleBigEndian(ReadExactSpan(sizeof(float)));
+    public float ReadSingleBigEndian() => ScribeFloatPrimitives.ReadSingleBigEndian(ReadExactSpan(sizeof(float)));
 
     /// <inheritdoc/>
-    public float ReadSingleLittleEndian() => BinaryPrimitives.ReadSingleLittleEndian(ReadExactSpan(sizeof(float)));
+    public float ReadSingleLittleEndian() => ScribeFloatPrimitives.ReadSingleLittleEndian(ReadExactSpan(sizeof(float)));
 
     /// <inheritdoc/>
     [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]

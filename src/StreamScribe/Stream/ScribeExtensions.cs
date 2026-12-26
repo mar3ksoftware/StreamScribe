@@ -1,7 +1,9 @@
 using StreamScribe.Stream.Generic;
 
 using System.Buffers;
+#if NET5_0_OR_GREATER
 using System.Runtime.Intrinsics.X86;
+#endif
 using System.Text;
 
 namespace StreamScribe.Stream;

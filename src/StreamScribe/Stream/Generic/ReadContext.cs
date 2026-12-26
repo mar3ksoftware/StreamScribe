@@ -56,14 +56,14 @@ internal abstract class ReadContext(IEnumerable<byte> context) : StreamContext(c
     {
         Span<byte> buffer = stackalloc byte[sizeof(double)];
         CopyToBuffer(buffer);
-        return BinaryPrimitives.ReadDoubleBigEndian(buffer);
+        return ScribeFloatPrimitives.ReadDoubleBigEndian(buffer);
     }
 
     public double ReadDoubleLittleEndian()
     {
         Span<byte> buffer = stackalloc byte[sizeof(double)];
         CopyToBuffer(buffer);
-        return BinaryPrimitives.ReadDoubleLittleEndian(buffer);
+        return ScribeFloatPrimitives.ReadDoubleLittleEndian(buffer);
     }
 
     public short ReadInt16BigEndian()
@@ -117,14 +117,14 @@ internal abstract class ReadContext(IEnumerable<byte> context) : StreamContext(c
     {
         Span<byte> buffer = stackalloc byte[sizeof(float)];
         CopyToBuffer(buffer);
-        return BinaryPrimitives.ReadSingleBigEndian(buffer);
+        return ScribeFloatPrimitives.ReadSingleBigEndian(buffer);
     }
 
     public float ReadSingleLittleEndian()
     {
         Span<byte> buffer = stackalloc byte[sizeof(float)];
         CopyToBuffer(buffer);
-        return BinaryPrimitives.ReadSingleLittleEndian(buffer);
+        return ScribeFloatPrimitives.ReadSingleLittleEndian(buffer);
     }
 
     [System.Obsolete("Legacy byte-reversing string encoding, only correct for single-byte encodings. Use ReadStringU8/U16/U32 (UTF-8, length-prefixed) or the attribute serializer instead.")]

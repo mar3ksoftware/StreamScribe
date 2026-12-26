@@ -10,6 +10,8 @@ of the demo capture, loading your own data, every pane and Tools action,
 sessions/sharing, live capture and troubleshooting. This README is the
 shorter reference.
 
+<!-- Studio screenshots: embed one hero capture here (screenshots/01-demo-main.png; see screenshots/README.md). Replace this comment with the image embed + caption; delete the comment once in. -->
+
 ## Run
 
 ```
@@ -135,6 +137,11 @@ Then either:
 - **Layout hash** — shown in the status bar for the selected type, so you can
   eyeball protocol-version skew against a peer.
 
+- **Network capture** live source: pick a local interface, optionally set a
+  BPF filter, and decoded payloads stream live (requires libpcap/Npcap;
+  without it the status line says so and nothing else changes).
+- **Decoded diff** (Tools menu): merges the A/B inspect walks by member path
+  and shows changed/added/removed members side by side.
 ## Notes / limitations
 
 - Live sources append *raw stream bytes* and scan them with the selected

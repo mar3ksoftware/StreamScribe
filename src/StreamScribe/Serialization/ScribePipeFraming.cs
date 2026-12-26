@@ -47,11 +47,19 @@ public static class ScribePipeFraming
         cancellationToken.ThrowIfCancellationRequested();
         using var payload = new PooledBufferWriter();
         ScribeSerializer.SerializeTo(value, payload);
-        ScribeFraming.CheckPayloadLength(payload.WrittenCount, framing);
+        ReadOnlySpan<byte> toWrite = payload.WrittenSpan;
+        byte[]? compressed = null;
+        if (framing.Compression == ScribeFrameCompression.Lz4)
+        {
+            compressed = ScribeFraming.CompressFramePayload(toWrite);
+            toWrite = compressed;
+        }
+
+        ScribeFraming.CheckPayloadLength(toWrite.Length, framing);
         var headerSize = ScribeFraming.FrameHeaderSize(framing.LengthPrefix);
-        ScribeFraming.WriteFrameLength(destination.GetSpan(headerSize), payload.WrittenCount, framing);
+        ScribeFraming.WriteFrameLength(destination.GetSpan(headerSize), toWrite.Length, framing);
         destination.Advance(headerSize);
-        destination.Write(payload.WrittenSpan);
+        destination.Write(toWrite);
         var flush = await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
         if (flush.IsCanceled)
         {
