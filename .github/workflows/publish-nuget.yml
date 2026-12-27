@@ -1,8 +1,6 @@
 name: Publish NuGet
 
 on:
-  push:
-    tags: [ "v*", "[0-9]*" ]
   workflow_dispatch:
 
 jobs:
@@ -13,11 +11,24 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '11.0.x'
+          dotnet-version: '11.0.100'
       - name: Build
         run: dotnet build -c Release
       - name: Test
-        run: dotnet test -c Release --no-build
+        shell: bash
+        run: |
+          set +e
+          dotnet test -c Release --no-build --verbosity normal 2>&1 | tee test-output.log
+          code=${PIPESTATUS[0]}
+          set -e
+          if [ "$code" -ne 0 ]; then
+            echo "::group::Failing tests"
+            grep -E "^  (Failed|Error Message)" test-output.log | head -n 100 || true
+            grep -A 3 "Error Message" test-output.log | head -n 200 || true
+            echo "::endgroup::"
+            grep -E "^  Failed " test-output.log | head -n 50 | while IFS= read -r line; do echo "::error::$line"; done || true
+          fi
+          exit "$code"
       - name: Pack library and tool
         run: |
           dotnet pack src/StreamScribe/StreamScribe.csproj -c Release -o artifacts
