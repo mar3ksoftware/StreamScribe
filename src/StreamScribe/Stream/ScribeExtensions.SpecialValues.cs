@@ -79,7 +79,21 @@ public static partial class ScribeExtensions
     /// <param name="endian">The byte order.</param>
     /// <returns>The read DateTime value.</returns>
     public static DateTime ReadDateTimeUtc(this IReadContext s, Endian endian = Endian.Little)
-        => DateTimeOffset.FromUnixTimeMilliseconds(s.ReadInt64(endian)).UtcDateTime;
+    {
+        var ms = s.ReadInt64(endian);
+        try
+        {
+            return DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // Surface the library's format exception, not the framework's
+            // ArgumentOutOfRangeException, for corrupt/out-of-range input
+            // (the other ports validate the same range; see CONFORMANCE.md).
+            throw new Serialization.ScribeSerializationException(
+                $"datetime milliseconds {ms} are out of the supported range (0001-01-01 to 9999-12-31 UTC).");
+        }
+    }
 
     // ── Positioning helpers (protocols with reserved/padding fields) ──
 

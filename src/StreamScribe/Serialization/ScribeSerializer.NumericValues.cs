@@ -123,6 +123,7 @@ public static partial class ScribeSerializer
             ScribeFormat.UInt48 => (int)stream.ReadUInt48(endian),
             ScribeFormat.VarInt32 => stream.ReadVarInt32(),
             ScribeFormat.VarUInt32 => (int)stream.ReadVarUInt32(),
+            ScribeFormat.SevenBit => stream.Read7BitEncodedInt(),
             _ => throw new ScribeSerializationException($"Unknown Format.{format}."),
         };
     }

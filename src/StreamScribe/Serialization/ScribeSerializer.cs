@@ -54,6 +54,7 @@ public static partial class ScribeSerializer
     /// <paramref name="destination"/> only on success, so the destination is untouched
     /// when serialization fails.
     /// </remarks>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static void SerializeTo<T>(T value, IBufferWriter<byte> destination)
     {
         ArgumentNullException.ThrowIfNull(destination);
@@ -82,6 +83,7 @@ public static partial class ScribeSerializer
     /// The type is not annotated, the model is invalid, or the value cannot be encoded.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <c>null</c>.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static void Serialize<T>(T value, IWriteContext stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -104,6 +106,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The stream ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data on the stream is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(IReadContext stream)
     {
         return Deserialize<T>(stream, null);
@@ -120,6 +123,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The stream ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data on the stream is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(IReadContext stream, ScribeSerializerOptions? options)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -135,6 +139,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ScribeSerializationException">
     /// The type is not annotated, the model is invalid, or the value cannot be encoded.
     /// </exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static byte[] Serialize<T>(T value)
     {
         if (value is null)
@@ -263,6 +268,7 @@ public static partial class ScribeSerializer
     /// <returns>The number of bytes written.</returns>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
     /// <exception cref="ArgumentException">The destination span is too small. Use <see cref="GetSerializedSize{T}"/> to query the required length.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static int SerializeToSpan<T>(T value, Span<byte> destination)
     {
         if (value is null)
@@ -291,6 +297,7 @@ public static partial class ScribeSerializer
     /// <param name="bytesWritten">The number of bytes written on success; 0 on failure.</param>
     /// <returns><c>true</c> when the value fit and was written; otherwise <c>false</c>.</returns>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static bool TrySerializeToSpan<T>(T value, Span<byte> destination, out int bytesWritten)
     {
         if (value is null)
@@ -331,6 +338,7 @@ public static partial class ScribeSerializer
     /// <returns>The exact encoded length in bytes.</returns>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or the value cannot be encoded.</exception>
     /// <exception cref="InvalidOperationException">A converter reads back already-written bytes (for example CRC32), so the size cannot be measured without writing.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static int GetSerializedSize<T>(T value)
     {
         if (value is null)

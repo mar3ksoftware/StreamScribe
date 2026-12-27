@@ -61,6 +61,7 @@ public static partial class ScribeSchema
     /// <typeparam name="T">The annotated model type.</typeparam>
     /// <returns>The schema document as a JSON string.</returns>
     /// <exception cref="ScribeSerializationException">The type is not a usable model.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string ToJsonSchema<T>()
     {
         return ToJsonSchema(typeof(T));

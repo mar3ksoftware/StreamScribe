@@ -10,6 +10,7 @@ public static partial class ScribeSchema
     /// <typeparam name="T">The annotated model type.</typeparam>
     /// <returns>Proto3 source describing the field layout (not the StreamScribe wire encoding).</returns>
     /// <exception cref="ScribeSerializationException">The type is not a usable model.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string ToProto<T>()
     {
         return ToProto(typeof(T));

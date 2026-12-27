@@ -10,6 +10,7 @@ public static partial class ScribeSchema
     /// <typeparam name="T">The annotated model type.</typeparam>
     /// <returns>Go source in package <c>schema</c>: one struct per model, typed constants per enum.</returns>
     /// <exception cref="ScribeSerializationException">The type is not a usable model.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string ToGo<T>()
     {
         return ToGo(typeof(T));

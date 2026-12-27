@@ -57,6 +57,7 @@ public static partial class ScribeSerializer
     /// <typeparam name="T">The annotated value type.</typeparam>
     /// <param name="value">The value to serialize.</param>
     /// <param name="writer">The span cursor to advance.</param>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static void Serialize<T>(T value, ref ScribeSpanWriter writer)
         => ScribeSpanCursorIO.WithWriter(ref writer, ctx => Serialize(value, ctx));
 
@@ -68,6 +69,7 @@ public static partial class ScribeSerializer
     /// <param name="reader">The span cursor to advance.</param>
     /// <param name="options">Safety limits, or <c>null</c> for the defaults.</param>
     /// <returns>The decoded value.</returns>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(ref ScribeSpanReader reader, ScribeSerializerOptions? options)
         => ScribeSpanCursorIO.WithReader(ref reader, ctx => Deserialize<T>(ctx, options));
 }

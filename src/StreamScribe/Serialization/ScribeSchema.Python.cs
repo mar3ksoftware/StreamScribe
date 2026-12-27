@@ -10,6 +10,7 @@ public static partial class ScribeSchema
     /// <typeparam name="T">The annotated model type.</typeparam>
     /// <returns>Python source: one <c>@dataclass</c> per model, one <c>IntEnum</c> per enum.</returns>
     /// <exception cref="ScribeSerializationException">The type is not a usable model.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string ToPython<T>()
     {
         return ToPython(typeof(T));

@@ -50,6 +50,7 @@ public static class ScribeJson
     /// <returns>The JSON text.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is <c>null</c>.</exception>
     /// <exception cref="ScribeSerializationException">The type is not annotated, a converter member is present, a nested member is null, or a floating-point member is non-finite.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string Serialize<T>(T value, bool indented = false)
     {
         if (value is null)
@@ -74,6 +75,7 @@ public static class ScribeJson
     /// <param name="indented">Pretty-print with indentation when <c>true</c>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> or <paramref name="destination"/> is <c>null</c>.</exception>
     /// <exception cref="ScribeSerializationException">The type is not annotated or a member value cannot be represented in JSON.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static void SerializeTo<T>(T value, global::System.IO.Stream destination, bool indented = false)
     {
         if (value is null)
@@ -93,6 +95,7 @@ public static class ScribeJson
     /// <returns>The decoded model, or <c>default</c> when the JSON is the literal <c>null</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="json"/> is <c>null</c>.</exception>
     /// <exception cref="ScribeSerializationException">The JSON is malformed or a value does not fit its member type.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -112,6 +115,7 @@ public static class ScribeJson
     /// <param name="json">The JSON bytes.</param>
     /// <returns>The decoded model, or <c>default</c> when the JSON is the literal <c>null</c>.</returns>
     /// <exception cref="ScribeSerializationException">The JSON is malformed or a value does not fit its member type.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(ReadOnlySpan<byte> json)
     {
         try
@@ -131,6 +135,7 @@ public static class ScribeJson
     /// <returns>The decoded model, or <c>default</c> when the JSON is the literal <c>null</c>.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <c>null</c>.</exception>
     /// <exception cref="ScribeSerializationException">The JSON is malformed or a value does not fit its member type.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(global::System.IO.Stream source)
     {
         ArgumentNullException.ThrowIfNull(source);

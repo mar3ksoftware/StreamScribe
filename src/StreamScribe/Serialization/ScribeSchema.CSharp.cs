@@ -10,6 +10,7 @@ public static partial class ScribeSchema
     /// <typeparam name="T">The annotated model type.</typeparam>
     /// <returns>C# source with <c>[ScribeSerializable]</c> partial classes mirroring the wire layout.</returns>
     /// <exception cref="ScribeSerializationException">The type is not a usable model.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string ToCSharp<T>()
     {
         return ToCSharp(typeof(T));

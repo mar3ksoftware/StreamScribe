@@ -1,5 +1,38 @@
 # Changelog
 
+## 3.3.1
+
+- Naming alignment (informational): the non-.NET ports renamed their public types to the canonical names in `CONVENTIONS.md` (identical in every repo). The .NET names are the canonical spellings and are unchanged.
+
+- Cross-language integration harness (`tools/cross-language/run.py`):
+  runs every port's adapter against the conformance corpus and then
+  against each other (port-written bytes exchanged and cross-decoded).
+  Development tooling only; not part of the shipped packages. See
+  `tools/cross-language/README.md`.
+
+
+- Reading a `datetime` outside the representable millisecond range now
+  throws `ScribeSerializationException` (wrapping the framework's
+  `ArgumentOutOfRangeException` from
+  `DateTimeOffset.FromUnixTimeMilliseconds`), matching the other ports'
+  format-error contract. Behavior change only for corrupt/out-of-range
+  input; valid data unchanged. A cross-language conformance corpus
+  (`tests/StreamScribe.Tests/WireVectors/conformance-corpus.json`) is now
+  checked in — see `CONFORMANCE.md`.
+- Trimming/AOT annotations on the reflection-based generic entry points
+  (`ScribeSerializer.Serialize`/`Deserialize`/`SerializeTo`/`GetSerializedSize`,
+  span + span-cursor forms, `WriteObject`/`ReadObject` extensions, framing
+  helpers, `ScribeJson` generics, `ScribeSchema`/`ScribeProtocol`/`ScribeDebug`
+  generic model APIs): they now carry
+  `[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)]`, so
+  trimmed/NativeAOT consumers get precise IL2026 warnings at unannotated
+  call sites instead of silent breakage, and annotated/generated paths
+  stay warning-free. The generated (`SerializeGenerated*`) delegate APIs
+  are trim-safe by construction and unchanged. `IsAotCompatible` is
+  deliberately not flipped on the library yet (it would surface unrelated
+  IL warnings across the JSON/schema surface; the annotations are the
+  opt-in contract). No wire-format or runtime behavior change.
+
 ## 3.3.0
 
 - Generator span-cursor paths: generated serializers now emit span-cursor

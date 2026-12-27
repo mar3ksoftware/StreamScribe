@@ -24,6 +24,7 @@ public static class ScribePipeFraming
     /// <exception cref="IOException">The destination reader completed before accepting the frame.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled before or during the flush.</exception>
     /// <remarks>Does not complete the writer. Cancellation after writing does not roll back bytes.</remarks>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static ValueTask WriteMessageAsync<T>(PipeWriter destination, T value, CancellationToken cancellationToken = default)
         => WriteMessageCoreAsync(destination, value, ScribeFramingOptions.Default, cancellationToken);
 
@@ -38,6 +39,7 @@ public static class ScribePipeFraming
     /// <exception cref="IOException">The destination reader completed before accepting the frame.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled before or during the flush.</exception>
     /// <remarks>Does not complete the writer. Cancellation after writing does not roll back bytes.</remarks>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static ValueTask WriteMessageAsync<T>(PipeWriter destination, T value, ScribeFramingOptions? framing, CancellationToken cancellationToken = default)
         => WriteMessageCoreAsync(destination, value, ScribeFraming.ResolveFramingOptions(framing), cancellationToken);
 
@@ -81,6 +83,7 @@ public static class ScribePipeFraming
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The source ends before the frame is complete.</exception>
     /// <remarks>Leaves the reader open. Abandon the framing stream after cancellation or a malformed frame.</remarks>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async Task<T> ReadMessageAsync<T>(PipeReader source, ScribeSerializerOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -99,6 +102,7 @@ public static class ScribePipeFraming
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The source ends before the frame is complete.</exception>
     /// <remarks>Leaves the reader open. Abandon the framing stream after cancellation or a malformed frame.</remarks>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async Task<T> ReadMessageAsync<T>(PipeReader source, ScribeSerializerOptions? options, ScribeFramingOptions? framing, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -116,6 +120,7 @@ public static class ScribePipeFraming
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">A frame is truncated mid-header or mid-payload.</exception>
     /// <remarks>Uses incremental stream reads so frames larger than the pipe pause threshold do not deadlock.</remarks>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async IAsyncEnumerable<T> ReadMessagesAsync<T>(PipeReader source, ScribeSerializerOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
@@ -138,6 +143,7 @@ public static class ScribePipeFraming
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">A frame is truncated mid-header or mid-payload.</exception>
     /// <remarks>Uses incremental stream reads so frames larger than the pipe pause threshold do not deadlock.</remarks>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async IAsyncEnumerable<T> ReadMessagesAsync<T>(PipeReader source, ScribeSerializerOptions? options, ScribeFramingOptions? framing,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {

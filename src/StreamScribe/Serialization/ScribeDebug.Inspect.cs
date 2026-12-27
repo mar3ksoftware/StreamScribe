@@ -31,6 +31,7 @@ public static partial class ScribeDebug
     /// <returns>The annotated hex-dump (LF line endings, no trailing newline).</returns>
     /// <exception cref="ScribeSerializationException">The type is not usable for serialization, or the data violates it.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <c>null</c>.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string Inspect<T>(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -62,6 +63,7 @@ public static partial class ScribeDebug
     /// <param name="data">The encoded bytes.</param>
     /// <returns>The annotated hex-dump (LF line endings, no trailing newline).</returns>
     /// <exception cref="ScribeSerializationException">The type is not usable for serialization, or the data violates it.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string Inspect<T>(ReadOnlyMemory<byte> data)
     {
         return Inspect(typeof(T), data);

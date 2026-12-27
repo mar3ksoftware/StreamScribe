@@ -10,6 +10,7 @@ public static partial class ScribeSchema
     /// <typeparam name="T">The annotated model type.</typeparam>
     /// <returns>TypeScript source: one <c>export interface</c> per model plus one <c>export type</c> per enum.</returns>
     /// <exception cref="ScribeSerializationException">The type is not a usable model.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string ToTypeScript<T>()
     {
         return ToTypeScript(typeof(T));

@@ -18,6 +18,7 @@ public static partial class ScribeDebug
     /// <typeparam name="T">The annotated type.</typeparam>
     /// <returns>A human-readable multi-line layout description.</returns>
     /// <exception cref="ScribeSerializationException">The type is not usable for serialization.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string DumpLayout<T>()
     {
         return DumpLayout(typeof(T));
@@ -137,6 +138,7 @@ public static partial class ScribeDebug
     /// <typeparam name="T">The annotated type.</typeparam>
     /// <returns>16 lowercase hexadecimal characters (FNV-1a, 64-bit).</returns>
     /// <exception cref="ScribeSerializationException">The type is not usable for serialization.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string LayoutHash<T>()
     {
         return LayoutHash(typeof(T));

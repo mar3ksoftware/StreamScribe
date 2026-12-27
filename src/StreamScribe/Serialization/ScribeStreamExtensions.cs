@@ -18,6 +18,7 @@ public static class ScribeStreamExtensions
     /// The type is not annotated, the model is invalid, or the value cannot be encoded.
     /// </exception>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <c>null</c>.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static IWriteContext WriteObject<T>(this IWriteContext stream, T value)
     {
         ScribeSerializer.Serialize(value, stream);
@@ -35,6 +36,7 @@ public static class ScribeStreamExtensions
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The stream ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data on the stream is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T ReadObject<T>(this IReadContext stream)
     {
         return ScribeSerializer.Deserialize<T>(stream, null);
@@ -51,6 +53,7 @@ public static class ScribeStreamExtensions
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The stream ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data on the stream is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T ReadObject<T>(this IReadContext stream, ScribeSerializerOptions? options)
     {
         return ScribeSerializer.Deserialize<T>(stream, options);

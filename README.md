@@ -3,6 +3,9 @@
 [![NuGet](https://img.shields.io/nuget/v/StreamScribe)](https://www.nuget.org/packages/StreamScribe)
 [![npm](https://img.shields.io/npm/v/@mar3ksoftware/streamscribe)](https://www.npmjs.com/package/@mar3ksoftware/streamscribe)
 [![PyPI](https://img.shields.io/pypi/v/streamscribe)](https://pypi.org/project/streamscribe/)
+[![crates.io](https://img.shields.io/crates/v/streamscribe)](https://crates.io/crates/streamscribe)
+[![pub.dev](https://img.shields.io/pub/v/streamscribe)](https://pub.dev/packages/streamscribe)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.mar3ksoftware/streamscribe)](https://central.sonatype.com/artifact/io.github.mar3ksoftware/streamscribe)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE.txt)
 
 StreamScribe is a .NET binary I/O toolkit: zero-copy streams with explicit endianness, plus an attribute-driven serializer that turns annotated classes and structs into compact binary protocols — with a Roslyn source generator for trim-safe, allocation-lean code paths.
@@ -14,11 +17,15 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
 - [Installation](#installation)
 - [Ports in other languages](#ports-in-other-languages)
 - [Quick start](#quick-start)
-- [Streams](#streams)
-  - [Creating streams](#creating-streams)
-  - [Endianness](#endianness)
-- [Attribute-driven serialization](#attribute-driven-serialization)
+- [Defining models with your classes](#defining-models-with-your-classes)
+  - [The attributes](#the-attributes)
   - [Declaring a model](#declaring-a-model)
+  - [Member options at a glance](#member-options-at-a-glance)
+  - [Construction, defaults and absent members](#construction-defaults-and-absent-members)
+  - [Evolving a protocol safely](#evolving-a-protocol-safely)
+  - [Entry points](#entry-points)
+  - [Schema and row APIs in .NET](#schema-and-row-apis-in-net)
+- [Member encoding details](#member-encoding-details)
   - [Supported member types](#supported-member-types)
   - [Member options](#member-options)
   - [Integer formats](#integer-formats)
@@ -28,11 +35,15 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
   - [Counts from another field](#counts-from-another-field)
   - [Conditional members with When](#conditional-members-with-when)
   - [Protocol versioning with Optional](#protocol-versioning-with-optional)
+  - [Polymorphism with unions](#polymorphism-with-unions)
+  - [Protocol handshake with ScribeProtocol](#protocol-handshake-with-scribeprotocol)
   - [String encodings](#string-encodings)
   - [Custom converters](#custom-converters)
   - [Inline converters with lambdas](#inline-converters-with-lambdas)
   - [Checksums with ScribeCrc32Converter](#checksums-with-scribecrc32converter)
+  - [Compressing payloads with ScribeBrotliConverter](#compressing-payloads-with-scribebrotliconverter)
   - [Serializing and deserializing](#serializing-and-deserializing)
+  - [Framing a message stream](#framing-a-message-stream)
   - [Pipelines and buffer writers](#pipelines-and-buffer-writers)
   - [Tagged envelopes (opt-in)](#tagged-envelopes-opt-in)
   - [Safety limits](#safety-limits)
@@ -41,130 +52,133 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
   - [Inspecting the wire format](#inspecting-the-wire-format)
   - [Platform notes (Unity, gRPC)](#platform-notes-unity-grpc)
   - [Locking the wire format with a baseline](#locking-the-wire-format-with-a-baseline)
-- [Error handling](#error-handling)
+  - [Exporting schemas (JSON Schema / TypeScript)](#exporting-schemas-json-schema--typescript)
+  - [Error handling](#error-handling)
+- [Streams](#streams)
+  - [Creating streams](#creating-streams)
+  - [Endianness](#endianness)
+- [Command-line tool](#command-line-tool)
 - [StreamScribe.Studio](#streamscribestudio)
-- [MemoryPartitioner](#using-memorypartitioner)
+- [Using `MemoryPartitioner`](#using-memorypartitioner)
 - [Building and testing](#building-and-testing)
 - [Project layout](#project-layout)
 - [Benchmarks](#benchmarks)
-
+- [License](#license)
 ## Installation
 
 ```sh
 dotnet add package StreamScribe --version 3.3.0
 ```
 
+The package includes the Roslyn source generator and analyzer — no extra package is needed.
+The optional command-line tool ([`StreamScribe.Tool`](https://www.nuget.org/packages/StreamScribe.Tool))
+and the Studio app are covered in
+[Command-line tool](#command-line-tool) and [StreamScribe.Studio](#streamscribestudio) below.
+
+> **Versioning note.** The .NET packages are at **3.3.0**; the ports below are at **3.3.1**.
+> Patch releases are independent — the wire format is identical across all of them, so a
+> 3.3.0 .NET service and a 3.3.1 port exchange bytes freely in both directions.
+
 ## Ports in other languages
 
 StreamScribe's wire format is shared across languages — a .NET service and a port in another
 language speaking the same model exchange identical bytes in both directions. This repo
-(`docs/WIRE-SPEC.md` + the golden vectors under `tests/StreamScribe.Tests/WireVectors/`) is the
-source of truth for the format; each port is its own library and repository, verified against
-the same frozen golden vectors:
+(`docs/WIRE-SPEC.md` plus the golden vectors under `tests/StreamScribe.Tests/WireVectors/`) is
+the source of truth for the format; each port is its own library and repository, verified
+against the same frozen golden vectors (plus a 30-case cross-language
+conformance corpus shipped in every repo — see `CONFORMANCE.md` / `CONVENTIONS.md` in this repo and each port). Every port offers a language-level way to define
+models on real classes/structs — the right starting point in each ecosystem:
 
-| Port | Package | Install | Repository |
+| Port | Package | Install | Define models on classes with |
 |---|---|---|---|
-| TypeScript | `@mar3ksoftware/streamscribe` (npm) | `npm install @mar3ksoftware/streamscribe` | [StreamScribe.TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) |
-| Python | `streamscribe` (PyPI) | `pip install streamscribe` | [StreamScribe.Python](https://github.com/mar3ksoftware/StreamScribe.Python) |
-| Go | `github.com/mar3ksoftware/streamscribe-go/v3` (module) | `go get github.com/mar3ksoftware/streamscribe-go/v3` | [StreamScribe.Go](https://github.com/mar3ksoftware/StreamScribe.Go) |
-| Dart | `streamscribe` (pub.dev) | `dart pub add streamscribe` | [StreamScribe.Dart](https://github.com/mar3ksoftware/StreamScribe.Dart) |
+| [TypeScript](https://github.com/mar3ksoftware/StreamScribe.TypeScript) | [`@mar3ksoftware/streamscribe`](https://www.npmjs.com/package/@mar3ksoftware/streamscribe) (npm) | `npm install @mar3ksoftware/streamscribe` | Your own class/interface + a `defineModel` wire spec + mapper functions (`RowOf<D>` types the round-trip) |
+| [Python](https://github.com/mar3ksoftware/StreamScribe.Python) | [`streamscribe`](https://pypi.org/project/streamscribe/) (PyPI) | `pip install streamscribe` | `@scribe_model` dataclasses (or `@scribe_pydantic_model`) |
+| [Go](https://github.com/mar3ksoftware/StreamScribe.Go) | [`github.com/mar3ksoftware/streamscribe-go/v3`](https://pkg.go.dev/github.com/mar3ksoftware/streamscribe-go/v3) (module) | `go get github.com/mar3ksoftware/streamscribe-go/v3` | `scribe:"..."` struct tags |
+| [Dart](https://github.com/mar3ksoftware/StreamScribe.Dart) | [`streamscribe`](https://pub.dev/packages/streamscribe) (pub.dev) | `dart pub add streamscribe` | `@ScribeModel` classes + the `streamscribe_generator` dev package |
+| [Rust](https://github.com/mar3ksoftware/StreamScribe.Rust) | [`streamscribe`](https://crates.io/crates/streamscribe) (crates.io) | `streamscribe = { version = "3.3.1", features = ["derive"] }` | `#[derive(ScribeModel)]` structs |
+| [Java](https://github.com/mar3ksoftware/StreamScribe.Java) | [`io.github.mar3ksoftware:streamscribe`](https://central.sonatype.com/artifact/io.github.mar3ksoftware/streamscribe) (Maven Central) | `io.github.mar3ksoftware:streamscribe:3.3.1` | `@ScribeSerializable` classes/records |
 
 - **TypeScript** — zero runtime dependencies; Node ≥ 18 and Bun ≥ 1.1 (the `bun` export
   condition resolves to the TypeScript sources directly). Full parity with this implementation,
   including framing, converters, baselines, and schema export. A minimal reference decoder also
   lives in [`samples/CrossLanguage/TypeScript`](samples/CrossLanguage/TypeScript).
-- **Python** — zero runtime dependencies; Python ≥ 3.9, with an optional `brotli` extra
-  (`pip install "streamscribe[brotli]"`) enabling the Brotli converter. Models are data
-  definitions (`define_model`) or `@scribe_model` dataclasses; all six .NET layout-hash
-  goldens and the G1–G8 wire vectors reproduce byte-identically.
-- **Go** — zero required dependencies; Go ≥ 1.21. Both backends are supported: schema
-  models as data (`DefineModel`/`SerializeModel`/`DeserializeModel`) and reflection models
-  via `scribe:"..."` struct tags (`Serialize`/`Deserialize[T]`), with byte-identical output
-  in both directions. Brotli needs an external codec (the standard library has none);
-  LZ4 is pure Go. All six .NET layout-hash goldens and the G1–G8 wire vectors reproduce
-  byte-identically.
-- **Dart** — zero runtime dependencies; Dart SDK ≥ 3.0 (Flutter included). Rows are
-  `Map<String, Object?>` against `ModelDef`/`FieldDef` data definitions. Full parity
-  including framing (with LZ4 compression), JSON projection, the schema IDL, tagged
-  unknown-field preservation, baselines, inspect and schema export; Brotli needs a
-  caller-supplied codec (Dart has none bundled). All six .NET layout-hash goldens and
-  the G1–G8 wire vectors reproduce byte-identically.
+- **Python** — zero runtime dependencies; Python ≥ 3.9, with optional `brotli` and `pydantic`
+  extras. Dataclass and pydantic models are first-class; the dict-based `define_model` API
+  remains for fully explicit/dynamic schemas. All six .NET layout-hash goldens and the G1–G8
+  wire vectors reproduce byte-identically.
+- **Go** — zero required dependencies; Go ≥ 1.21. Struct-tag reflection models
+  (`Serialize`/`Deserialize[T]`) are the everyday API; schema-as-data models
+  (`DefineModel`/`SerializeModel`/`DeserializeModel`) cover dynamic cases, with byte-identical
+  output in both directions. Brotli needs an external codec (the standard library has none);
+  LZ4 is pure Go.
+- **Dart** — zero runtime dependencies; Dart SDK ≥ 3.0 (Flutter included). Annotated classes
+  with generated converters are the everyday API; `Map<String, Object?>` rows against
+  `ModelDef` data definitions remain for dynamic schemas. Brotli needs a caller-supplied
+  codec (Dart has none bundled).
+- **Rust** — the `derive` feature brings `#[derive(ScribeModel)]`; an optional `serde`
+  feature bridges the same models to serde formats. Row-map schemas (`define_model`)
+  remain for dynamic cases.
+- **Java** — annotated classes and records via `ScribeModels`; row maps via `ScribeModel`
+  for dynamic schemas. Java 17 baseline. Brotli is a pluggable codec interface with no
+  bundled codec.
 
 ## Quick start
+
+Annotate your classes, serialize, deserialize — no streams in sight:
 
 ```csharp
 using StreamScribe.Serialization;
 
-// 1. Annotate the model.
+public enum Mode
+{
+    Slow,
+    Fast,
+}
+
 [ScribeSerializable]
 public sealed partial class PlayerState
 {
     [ScribeField(0)] public int Health { get; set; }
     [ScribeField(1)] public string Name { get; set; } = "";
+    [ScribeField(2)] public List<int> Scores { get; set; } = new();
+    [ScribeField(3)] public Mode Mode { get; set; }
+    [ScribeField(4, When = "Mode == Fast")] public string? BoostTag { get; set; }
 }
 
-// 2. Serialize — no streams in sight.
+var state = new PlayerState
+{
+    Health = 87,
+    Name = "Nova",
+    Scores = [1, 2, 3],
+    Mode = Mode.Fast,
+    BoostTag = "zoom",
+};
+
 byte[] bytes = ScribeSerializer.Serialize(state);
-
-// 3. Deserialize.
 PlayerState copy = ScribeSerializer.Deserialize<PlayerState>(bytes);
+// copy.Health == 87, copy.Name == "Nova", copy.Mode == Mode.Fast, copy.BoostTag == "zoom"
 ```
 
-Because the type is `partial`, the bundled Roslyn generator emits the serialization code at compile time (see [Source generator and analyzer](#source-generator-and-analyzer)). Non-partial types work identically through the reflection backend.
+Because the type is `partial`, the bundled Roslyn generator emits the serialization code at
+compile time (see [Source generator and analyzer](#source-generator-and-analyzer)). Non-partial
+types work identically through the reflection backend — the bytes are the same either way.
 
-## Streams
+## Defining models with your classes
 
-The low-level layer: `IImmutableStream` (read-only over a predefined context), `IMutableStream` (read/write), and `IInteractivePointer` tracking the cursor. `MemoryChunk` is a zero-copy slice (`ReadOnlyMemory<byte> Data` + `Position`); `MemoryPartitioner` cuts sources into chunks.
+This is the everyday API: classes and structs annotated with `[ScribeSerializable]`, members
+annotated with `[ScribeField(order)]`. Declaration order does not matter — only `Order`
+defines the wire layout, which makes the format explicit, reviewable, and stable across
+refactors.
 
-### Creating streams
+### The attributes
 
-Use `IStreamBuilder` / `StreamBuilder`, or the static shortcuts:
-
-```csharp
-using (var stream = StreamBuilder.GetInstance().BuildMutableStream())
-{
-    stream.WriteUInt8(0xFF);
-}
-```
-
-With an initial context:
-
-```csharp
-IEnumerable<byte> context = new byte[1024];
-using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildMutableStream())
-{
-    stream.WriteUInt8(0xFF);
-}
-```
-
-Same for `IImmutableStream`, except a context is always required:
-
-```csharp
-IEnumerable<byte> context = new byte[1024];
-using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildImmutableStream())
-{
-    var foo = stream.ReadUInt8();
-}
-```
-
-`IStreamContext` exposes `Length`, `Position` and `Remaining`. Short reads throw `EndOfStreamException` (with position info) instead of `IndexOutOfRangeException`, and every read has a `Try*` twin.
-
-### Endianness
-
-Every `BigEndian`/`LittleEndian` pair is kept, but new code should pass the `Endian` parameter — required for mixed-endian protocols:
-
-```csharp
-stream.WriteInt32(value, Endian.Big);    // == WriteInt32BigEndian(value)
-var v = stream.ReadInt32(Endian.Little); // == ReadInt32LittleEndian()
-stream.WriteNative(value);               // host byte order
-stream.WriteUInt24(rgb, Endian.Big);     // 24-bit fields
-stream.WriteVarUInt32(len);              // LEB128 prefix
-stream.WriteStringU32(text);             // endian-free length-prefixed UTF-8
-```
-
-## Attribute-driven serialization
-
-Mark a type with `[ScribeSerializable]` and its members with `[ScribeField(order)]`. Declaration order does not matter — only `Order` defines the wire layout. This makes the format explicit, reviewable, and stable across refactors.
+| Attribute | Where | Purpose |
+|---|---|---|
+| `[ScribeSerializable]` | class / struct | Marks the type as a StreamScribe model; sets model-wide defaults (`DefaultEndian`, `DefaultLengthPrefix`) |
+| `[ScribeField(order)]` | field / property | Marks a wire member and describes its encoding (see the option table below) |
+| `[ScribeIgnore]` | field / property | Documents intent to exclude a member (unmarked members are already ignored) |
+| `[ScribeConverter(...)]` | member | Attaches a custom converter by name (see [Custom converters](#custom-converters)) |
+| `[ScribeUnionCase(...)]` | union base / case | Declares a polymorphic union case (see [Polymorphism with unions](#polymorphism-with-unions)) |
 
 ### Declaring a model
 
@@ -196,14 +210,113 @@ public struct GpsCoordinate
 }
 ```
 
-Rules:
+The rules that matter in practice:
 
-- `[ScribeSerializable]` applies to classes and structs. The type needs a parameterless constructor (it may be private); structs always qualify.
-- Only members explicitly marked with `[ScribeField]` participate; everything else is ignored. Members without the attribute are skipped silently, unless they carry `[ScribeIgnore]` together with `[ScribeField]` (an error, `SS1003`).
-- Fields and properties are equally supported, including non-public ones: properties need both a getter and a setter (either may be private); fields must not be read-only. Static members, indexers and init-only properties fail validation.
-- `Order` must be unique within the type hierarchy and `>= 0`, written either as `[ScribeField(0)]` or `[ScribeField(Order = 0)]`. The default `-1` ("not set") fails validation.
-- Inherited `[ScribeField]` members are supported by the reflection backend; the source generator reports `SS1011` and the type transparently falls back to reflection (identical bytes).
-- Nested member types must also carry `[ScribeSerializable]` and must be non-null when serializing.
+- `[ScribeSerializable]` applies to classes and structs. The type needs a parameterless
+  constructor (it may be private); structs always qualify. Deserialization constructs the
+  object and assigns members — there is no call to your parameterized constructors.
+- Only members explicitly marked with `[ScribeField]` participate; everything else is
+  ignored. Members without the attribute are skipped silently, unless they carry
+  `[ScribeIgnore]` together with `[ScribeField]` (an error, `SS1003`).
+- Fields and properties are equally supported, including non-public ones: properties need
+  both a getter and a setter (either may be private); fields must not be read-only. Static
+  members, indexers and init-only properties fail validation.
+- `Order` must be unique within the type hierarchy and `>= 0`, written either as
+  `[ScribeField(0)]` or `[ScribeField(Order = 0)]`. The default `-1` ("not set") fails
+  validation.
+- Inherited `[ScribeField]` members are supported by the reflection backend; the source
+  generator reports `SS1011` and the type transparently falls back to reflection (identical
+  bytes).
+- Nested member types must also carry `[ScribeSerializable]` and must be non-null when
+  serializing.
+- Make the type `partial` to get generated, trim-safe code paths; without `partial` (or when
+  the generator opts a type out) the reflection backend produces identical bytes. Generated
+  types get compile-time diagnostics (`SS1001`…`SS1012`) instead of runtime validation
+  failures — see [Diagnostics reference](#diagnostics-reference).
+
+### Member options at a glance
+
+All options live on `[ScribeField]` and are compile-time constants. The full table with
+applicability rules is in [Member options](#member-options); the options you will reach for
+most:
+
+```csharp
+[ScribeField(0, BitWidth = 2)] public uint Kind { get; set; }                 // bits 0-1
+[ScribeField(0, BitOffset = 2, BitWidth = 3)] public uint Flags { get; set; } // bits 2-4
+[ScribeField(1)] public int Count { get; set; }
+[ScribeField(2, CountFrom = nameof(Count))] public List<int> Items { get; set; } = new();
+[ScribeField(3, PadAfter = 2)] public int Tail { get; set; }
+[ScribeField(4, Optional = true)] public string? Note { get; set; }           // trailing, may be absent
+```
+
+| Option | Meaning in one line |
+|---|---|
+| `Endian` | Byte order for this member; unset means the class `DefaultEndian` |
+| `Format` | Non-default integral encoding (24/48-bit packing, varints); see [Integer formats](#integer-formats) |
+| `LengthPrefix` | Framing for `string` / `byte[]` / collections; see [Length framing](#length-framing) |
+| `FixedLength` | Exact byte/element count, no prefix (zero-padded/truncated for text and blobs) |
+| `BitOffset` / `BitWidth` | Packs the member into a shared bit unit with other members at the same `Order` |
+| `CountFrom` | Takes the count from an earlier integral member instead of writing a prefix |
+| `When` | Writes the member only when a condition over an earlier member holds; absent members read back as defaults |
+| `Optional` | Trailing member that may be absent at end of input (protocol versioning — see below) |
+| `PadAfter` | Reserved zero bytes after this member (skipped on read) |
+| `TextEncoding` | Character encoding for `string` members (UTF-16 byte order follows `Endian`) |
+
+### Construction, defaults and absent members
+
+Deserialization creates the object through its parameterless constructor (structs: default
+value) and then assigns the members present on the wire. Two kinds of absence are filled with
+defaults, and neither is an error:
+
+- **`When`-gated members** that were not written keep the value from construction (typically
+  `null` for reference types, or your property initializer). The class invariant is yours to
+  maintain: write the value on serialize, and a reader whose condition is false simply never
+  sees it.
+- **Trailing `Optional` members** may be missing when the input ends — this is the protocol
+  versioning mechanism: ship new readers that default new trailing fields, and old data still
+  reads; old readers ignore trailing bytes they do not know. All members after the first
+  optional one must also be optional.
+
+On write, absent/inapplicable members follow the same rules in reverse: a `When` member
+whose condition is false writes nothing (its in-memory value is irrelevant), and nested model
+members must be non-null.
+
+### Evolving a protocol safely
+
+- **Append, never renumber.** `Order` values are the wire contract. Reordering declarations
+  in code is harmless; changing an `Order`, a member's type, or its framing is a breaking
+  change.
+- **New fields go last with `Optional = true`** (or behind a `When` gate) so old payloads
+  remain readable and new payloads remain readable by old readers that ignore trailing bytes.
+- **Lock the format in tests** with a baseline file — see
+  [Locking the wire format with a baseline](#locking-the-wire-format-with-a-baseline) — and
+  review diffs like API surface diffs.
+
+### Entry points
+
+| Call | Returns | Notes |
+|---|---|---|
+| `ScribeSerializer.Serialize(value)` | `byte[]` | The everyday path (see Quick start) |
+| `ScribeSerializer.Deserialize<T>(bytes)` | `T` | Constructs `T` and assigns present members |
+| Stream/context overloads | — | Serializing into existing streams, framing, pipelines: see [Serializing and deserializing](#serializing-and-deserializing) and [Framing a message stream](#framing-a-message-stream) |
+
+Validation failures (missing `[ScribeField]` order, unsupported member types, broken
+`When`/`CountFrom` references) throw `ScribeSerializationException` at runtime for reflection
+plans, or surface as `SSxxxx` compile-time errors for generated types. Malformed input throws
+the format exceptions documented under [Error handling](#error-handling); safety limits on
+counts and nesting are covered in [Safety limits](#safety-limits).
+
+### Schema and row APIs in .NET
+
+The attribute model above *is* the .NET API — there is no separate row-map surface to learn.
+What other ports expose as schema/row APIs maps, in .NET, to the tooling in the sections
+below: schema export to JSON Schema/TypeScript ([Exporting schemas](#exporting-schemas-json-schema--typescript)),
+wire inspection and baselines ([Inspecting the wire format](#inspecting-the-wire-format),
+[Locking the wire format with a baseline](#locking-the-wire-format-with-a-baseline)), and the
+command-line tool and Studio for inspecting payloads produced by any port. The interop
+contract itself is the [WIRE-SPEC](docs/WIRE-SPEC.md) in this repository.
+
+## Member encoding details
 
 ### Supported member types
 
@@ -697,6 +810,56 @@ string ts = ScribeSchema.ToTypeScript<TelemetryPacket>();         // export inte
 | Absent conditional read as default (`null` for nested) | by design, no exception |
 | `null` nested member on write | `ScribeSerializationException` |
 
+## Streams
+
+The low-level layer: `IImmutableStream` (read-only over a predefined context), `IMutableStream` (read/write), and `IInteractivePointer` tracking the cursor. `MemoryChunk` is a zero-copy slice (`ReadOnlyMemory<byte> Data` + `Position`); `MemoryPartitioner` cuts sources into chunks.
+
+### Creating streams
+
+Use `IStreamBuilder` / `StreamBuilder`, or the static shortcuts:
+
+```csharp
+using (var stream = StreamBuilder.GetInstance().BuildMutableStream())
+{
+    stream.WriteUInt8(0xFF);
+}
+```
+
+With an initial context:
+
+```csharp
+IEnumerable<byte> context = new byte[1024];
+using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildMutableStream())
+{
+    stream.WriteUInt8(0xFF);
+}
+```
+
+Same for `IImmutableStream`, except a context is always required:
+
+```csharp
+IEnumerable<byte> context = new byte[1024];
+using (var stream = StreamBuilder.GetInstance().WithContext(context).BuildImmutableStream())
+{
+    var foo = stream.ReadUInt8();
+}
+```
+
+`IStreamContext` exposes `Length`, `Position` and `Remaining`. Short reads throw `EndOfStreamException` (with position info) instead of `IndexOutOfRangeException`, and every read has a `Try*` twin.
+
+### Endianness
+
+Every `BigEndian`/`LittleEndian` pair is kept, but new code should pass the `Endian` parameter — required for mixed-endian protocols:
+
+```csharp
+stream.WriteInt32(value, Endian.Big);    // == WriteInt32BigEndian(value)
+var v = stream.ReadInt32(Endian.Little); // == ReadInt32LittleEndian()
+stream.WriteNative(value);               // host byte order
+stream.WriteUInt24(rgb, Endian.Big);     // 24-bit fields
+stream.WriteVarUInt32(len);              // LEB128 prefix
+stream.WriteStringU32(text);             // endian-free length-prefixed UTF-8
+```
+
 ## Command-line tool
 
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
@@ -845,3 +1008,7 @@ Framing paths, same payload (4 scores), full default job:
 | Pipelines framing — deserialize (incl. pipe fill) | 1,082.1 ns | 1,240 B |
 
 Framing overhead over plain serialize is small: `SerializeTo` costs about the same time as plain `Serialize` (+9%) but allocates more (424 B vs 168 B) — that's its staging copy, the price of the writer staying untouched on failure. Stream framing serialize adds ~51% over plain serialize. The Pipelines deserialize row includes creating and filling the `Pipe` (a `PipeReader` is consumed by reading), so read it as end-to-end cost from a fresh pipe, not pure decode cost.
+
+## License
+
+GPL-3.0-only — see `LICENSE.txt`.

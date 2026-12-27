@@ -20,6 +20,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The data ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(byte[] data)
     {
         return Deserialize<T>(data, null);
@@ -36,6 +37,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <c>null</c>.</exception>
     /// <exception cref="EndOfStreamException">The data ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(byte[] data, ScribeSerializerOptions? options)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -52,6 +54,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
     /// <exception cref="EndOfStreamException">The data ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(ReadOnlyMemory<byte> data)
     {
         return Deserialize<T>(data, null);
@@ -67,6 +70,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
     /// <exception cref="EndOfStreamException">The data ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(ReadOnlyMemory<byte> data, ScribeSerializerOptions? options)
     {
         return Deserialize<T>(new MemoryReadContext(data), options);
@@ -84,6 +88,7 @@ public static partial class ScribeSerializer
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
     /// <exception cref="EndOfStreamException">The data ends before the value is complete.</exception>
     /// <exception cref="FormatException">Variable-length data is malformed.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static unsafe T Deserialize<T>(ReadOnlySpan<byte> data, ScribeSerializerOptions? options = null)
     {
         fixed (byte* p = data)

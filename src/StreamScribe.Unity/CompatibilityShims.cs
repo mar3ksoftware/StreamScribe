@@ -25,6 +25,10 @@
 //      select them under STREAMSCRIBE_NETSTANDARD21.
 //   7. Stream.ReadExactlyAsync (.NET 7) as an extension in the
 //      StreamScribe.Serialization namespace (ScribeFraming's home).
+//   8. DynamicallyAccessedMembersAttribute / DynamicallyAccessedMemberTypes
+//      trim annotations: netstandard2.1 ships them as internal-only, so the
+//      fully-qualified [DynamicallyAccessedMembers(...)] sites in the shared
+//      sources need this polyfill to compile (CS0122 otherwise).
 
 namespace System
 {
@@ -281,5 +285,47 @@ namespace StreamScribe.Serialization
                 buffer = buffer.Slice(read);
             }
         }
+    }
+}
+
+namespace System.Diagnostics.CodeAnalysis
+{
+    /// <summary>
+    /// Polyfill for the netstandard2.1 build: the framework ships
+    /// <c>DynamicallyAccessedMembersAttribute</c> as internal-only there, so
+    /// the trim annotations in the shared sources cannot bind to it. This
+    /// internal copy carries the same meaning for the compilers/trimmers
+    /// that read the netstandard2.1 asset's annotations.
+    /// </summary>
+    [AttributeUsage(
+        AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface |
+        AttributeTargets.Method | AttributeTargets.ReturnValue | AttributeTargets.Field |
+        AttributeTargets.Property | AttributeTargets.Parameter | AttributeTargets.GenericParameter,
+        AllowMultiple = false, Inherited = false)]
+    internal sealed class DynamicallyAccessedMembersAttribute : Attribute
+    {
+        internal DynamicallyAccessedMembersAttribute(DynamicallyAccessedMemberTypes memberTypes)
+        {
+            MemberTypes = memberTypes;
+        }
+
+        internal DynamicallyAccessedMemberTypes MemberTypes { get; }
+    }
+
+    /// <summary>Polyfill companion enum for <see cref="DynamicallyAccessedMembersAttribute"/> (values match the BCL).</summary>
+    [Flags]
+    internal enum DynamicallyAccessedMemberTypes
+    {
+        None = 0,
+        PublicParameterlessConstructor = 1 << 0,
+        PublicConstructors = 1 << 1,
+        NonPublicConstructors = 1 << 2,
+        PublicMethods = 1 << 3,
+        NonPublicMethods = 1 << 4,
+        PublicProperties = 1 << 5,
+        NonPublicProperties = 1 << 6,
+        PublicFields = 1 << 7,
+        NonPublicFields = 1 << 8,
+        All = (1 << 9) - 1,
     }
 }

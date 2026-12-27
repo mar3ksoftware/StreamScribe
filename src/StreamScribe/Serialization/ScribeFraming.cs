@@ -44,6 +44,7 @@ public static class ScribeFraming
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="ScribeSerializationException">The type is not annotated or the value cannot be encoded.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <c>null</c>.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static Task WriteMessageAsync<T>(
         global::System.IO.Stream destination,
         T value,
@@ -61,6 +62,7 @@ public static class ScribeFraming
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the value cannot be encoded, or the payload exceeds the maximum the selected length prefix can declare.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <c>null</c>.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static Task WriteMessageAsync<T>(
         global::System.IO.Stream destination,
         T value,
@@ -78,6 +80,7 @@ public static class ScribeFraming
     /// <returns>The decoded value.</returns>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
     /// <exception cref="EndOfStreamException">The stream ends before the frame is complete.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async Task<T> ReadMessageAsync<T>(
         global::System.IO.Stream source,
         ScribeSerializerOptions? options = null,
@@ -100,6 +103,7 @@ public static class ScribeFraming
     /// <returns>The decoded value.</returns>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
     /// <exception cref="EndOfStreamException">The stream ends before the frame is complete.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async Task<T> ReadMessageAsync<T>(
         global::System.IO.Stream source,
         ScribeSerializerOptions? options,
@@ -121,6 +125,7 @@ public static class ScribeFraming
     /// <returns>Each decoded frame, in order. A clean end of stream ends the sequence.</returns>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
     /// <exception cref="EndOfStreamException">A frame is truncated mid-header or mid-payload.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async IAsyncEnumerable<T> ReadMessagesAsync<T>(
         global::System.IO.Stream source,
         ScribeSerializerOptions? options = null,
@@ -146,6 +151,7 @@ public static class ScribeFraming
     /// <returns>Each decoded frame, in order. A clean end of stream ends the sequence.</returns>
     /// <exception cref="ScribeSerializationException">The type is not annotated, the model is invalid, or a safety limit is exceeded.</exception>
     /// <exception cref="EndOfStreamException">A frame is truncated mid-header or mid-payload.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static async IAsyncEnumerable<T> ReadMessagesAsync<T>(
         global::System.IO.Stream source,
         ScribeSerializerOptions? options,

@@ -35,6 +35,7 @@ public static class ScribeProtocol
     /// </summary>
     /// <typeparam name="T">The protocol's root model type.</typeparam>
     /// <returns>16 lowercase hexadecimal characters.</returns>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static string Fingerprint<T>()
     {
         return ScribeDebug.LayoutHash<T>();
@@ -48,6 +49,7 @@ public static class ScribeProtocol
     /// <param name="remoteFingerprint">The fingerprint the remote peer announced.</param>
     /// <exception cref="ArgumentNullException"><paramref name="remoteFingerprint"/> is <c>null</c>.</exception>
     /// <exception cref="ScribeHandshakeException">The fingerprints differ — the peers speak different protocol versions.</exception>
+    [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static void EnsureCompatible<T>(string remoteFingerprint)
     {
         ArgumentNullException.ThrowIfNull(remoteFingerprint);
