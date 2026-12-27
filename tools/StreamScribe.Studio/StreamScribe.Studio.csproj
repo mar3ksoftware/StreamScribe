@@ -8,7 +8,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>StreamScribe.Studio</RootNamespace>
     <AssemblyName>StreamScribe.Studio</AssemblyName>
-    <Version>3.3.0</Version>
+    <Version>3.3.1</Version>
     <!-- Classic (reflection) bindings: the scaffolded XAML binds by property
          path without x:DataType annotations. Compiled bindings can be enabled
          later once the views settle. -->

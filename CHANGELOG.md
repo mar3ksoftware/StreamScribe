@@ -32,6 +32,10 @@
   deliberately not flipped on the library yet (it would surface unrelated
   IL warnings across the JSON/schema surface; the annotations are the
   opt-in contract). No wire-format or runtime behavior change.
+- Fix: `ScribeFormat.SevenBit` values written on the reflection path
+  could not be read back (`Unknown Format.SevenBit`); both read
+  switches (`ScribeWire.ReadInt32`, typed-value reader) now handle it.
+  Generated paths were unaffected.
 
 ## 3.3.0
 

@@ -1,6 +1,6 @@
 {
   "name": "com.mar3ksoftware.streamscribe",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "displayName": "StreamScribe",
   "description": "Schema-driven binary serialization with a frozen, cross-language wire format (C#/TypeScript/Python/Go). Attribute-described models, source-generated fast paths on .NET, framing/tagged envelopes, baselines, and structured inspect tooling.",
   "category": "Serialization",

@@ -27,7 +27,7 @@
     <NuGetAudit>true</NuGetAudit>
     <IsPackable>true</IsPackable>
     <NoWarn>$(NoWarn);CS1591;CS1574</NoWarn>
-    <Version>3.3.0</Version>
+    <Version>3.3.1</Version>
   </PropertyGroup>
 
   <ItemGroup>
