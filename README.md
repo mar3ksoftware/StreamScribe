@@ -67,7 +67,7 @@ Targets `net9.0;net10.0;net11.0`. The wire format is unchanged from 2.x — data
 ## Installation
 
 ```sh
-dotnet add package StreamScribe --version 3.3.1
+dotnet add package StreamScribe --version 3.3.2
 ```
 
 The package includes the Roslyn source generator and analyzer — no extra package is needed.
@@ -75,9 +75,9 @@ The optional command-line tool ([`StreamScribe.Tool`](https://www.nuget.org/pack
 and the Studio app are covered in
 [Command-line tool](#command-line-tool) and [StreamScribe.Studio](#streamscribestudio) below.
 
-> **Versioning note.** All StreamScribe packages — .NET and every port — are at **3.3.1**.
-> The wire format is identical across patch releases, so a 3.3.0 service and a 3.3.1
-> port (in either direction) exchange bytes freely.
+> **Versioning note.** The .NET packages are at **3.3.2**; every port is at **3.3.1**.
+> The wire format is identical across patch releases, so a 3.3.0 service and a 3.3.2
+> .NET service (in either direction) exchange bytes freely.
 
 ## Ports in other languages
 
@@ -865,7 +865,7 @@ stream.WriteStringU32(text);             // endian-free length-prefixed UTF-8
 The `StreamScribe.Tool` package installs the `streamscribe` dotnet tool for protocol work without writing glue code:
 
 ```sh
-dotnet tool install --global StreamScribe.Tool --version 3.3.1
+dotnet tool install --global StreamScribe.Tool --version 3.3.2
 ```
 
 | Command | Behavior |

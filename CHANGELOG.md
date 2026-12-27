@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.3.2
+
+- Fix (not contained in the published 3.3.1): `ScribeJson.Deserialize<T>(ReadOnlySpan<byte>)`
+  now validates UTF-8 strictly up front, so invalid UTF-8 (in string values or
+  property names) throws `ScribeSerializationException` instead of leaking
+  `InvalidOperationException` ("Cannot transcode invalid UTF-8 JSON text to
+  UTF-16 string") from lazy `JsonDocument` transcoding at `GetString()` /
+  property-name access. The stream overload delegates to the span overload and
+  is covered. .NET-only patch — the ports remain at 3.3.1; no wire-format or
+  API change.
+
 ## 3.3.1
 
 - Naming alignment (informational): the non-.NET ports renamed their public types to the canonical names in `CONVENTIONS.md` (identical in every repo). The .NET names are the canonical spellings and are unchanged.

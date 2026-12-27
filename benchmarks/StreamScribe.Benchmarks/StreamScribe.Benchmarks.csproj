@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <RootNamespace>StreamScribe.Benchmarks</RootNamespace>
-    <Version>3.3.1</Version>
+    <Version>3.3.2</Version>
     <!-- Benchmarks are run on demand (see README.md); the comparison benchmarks
          reference MemoryPack/MessagePack/protobuf-net for head-to-head runs. -->
   </PropertyGroup>
