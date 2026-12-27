@@ -43,6 +43,14 @@ namespace StreamScribe.Serialization;
 /// </remarks>
 public static class ScribeJson
 {
+    // Strict UTF-8 (throws on invalid bytes) used to validate byte-span
+    // input up front: JsonDocument parses lazily and only transcodes
+    // string tokens on access (GetString / property names), where
+    // invalid UTF-8 would escape as InvalidOperationException instead
+    // of the documented ScribeSerializationException.
+    private static readonly UTF8Encoding StrictUtf8 = new(
+        encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     /// <summary>Serializes a model to JSON text.</summary>
     /// <typeparam name="T">The annotated model type.</typeparam>
     /// <param name="value">The model instance. Must not be <c>null</c>.</param>
@@ -118,6 +126,15 @@ public static class ScribeJson
     [global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.All)]
     public static T Deserialize<T>(ReadOnlySpan<byte> json)
     {
+        try
+        {
+            _ = StrictUtf8.GetString(json);
+        }
+        catch (DecoderFallbackException ex)
+        {
+            throw new ScribeSerializationException($"Invalid JSON: {ex.Message}", ex);
+        }
+
         try
         {
             using var document = JsonDocument.Parse(new ReadOnlyMemory<byte>(json.ToArray()));

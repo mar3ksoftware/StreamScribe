@@ -1,3 +1,4 @@
+using System.Text;
 using StreamScribe.Serialization;
 
 namespace StreamScribe.Tests.Serialization;
@@ -114,6 +115,44 @@ public sealed class ScribeJsonTests
         DebugNote = "note",
         Tail = 9,
     };
+
+    // Regression (found by the fuzz-smoke harness): JsonDocument parses
+    // UTF-8 lazily, so invalid bytes inside string tokens surfaced as
+    // InvalidOperationException ("Cannot transcode invalid UTF-8...")
+    // when the value was read. The byte-span overload validates UTF-8
+    // up front and must throw ScribeSerializationException instead.
+    [Fact]
+    public void Deserialize_InvalidUtf8InStringValue_ThrowsSerializationException()
+    {
+        var bad = Encoding.UTF8.GetBytes("{\"Id\":1,\"Name\":\"")
+            .Concat(new byte[] { 0xFF, 0xFE })
+            .Concat(Encoding.UTF8.GetBytes("\"}"))
+            .ToArray();
+        Assert.Throws<ScribeSerializationException>(
+            () => ScribeJson.Deserialize<JsonPacket>(bad.AsSpan()));
+    }
+
+    [Fact]
+    public void Deserialize_InvalidUtf8InPropertyName_ThrowsSerializationException()
+    {
+        var bad = Encoding.UTF8.GetBytes("{\"Id\":1,\"Na")
+            .Concat(new byte[] { 0xFF })
+            .Concat(Encoding.UTF8.GetBytes("me\":\"x\"}"))
+            .ToArray();
+        Assert.Throws<ScribeSerializationException>(
+            () => ScribeJson.Deserialize<JsonPacket>(bad.AsSpan()));
+    }
+
+    [Fact]
+    public void Deserialize_Utf8Bom_StillAccepted()
+    {
+        var json = new byte[] { 0xEF, 0xBB, 0xBF }
+            .Concat(Encoding.UTF8.GetBytes("{\"Id\":7,\"Name\":\"x\"}"))
+            .ToArray();
+        var packet = ScribeJson.Deserialize<JsonPacket>(json.AsSpan());
+        Assert.Equal(7, packet.Id);
+        Assert.Equal("x", packet.Name);
+    }
 
     [Fact]
     public void Roundtrip_AllMemberKinds()
