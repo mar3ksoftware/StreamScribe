@@ -8,8 +8,10 @@
   `InvalidOperationException` ("Cannot transcode invalid UTF-8 JSON text to
   UTF-16 string") from lazy `JsonDocument` transcoding at `GetString()` /
   property-name access. The stream overload delegates to the span overload and
-  is covered. .NET-only patch — the ports remain at 3.3.1; no wire-format or
-  API change.
+  is covered. The span and string overloads also strip a leading UTF-8 BOM
+  before parsing (the `System.Text.Json` reader rejects EF BB BF / U+FEFF as
+  an invalid value start). .NET-only patch — the ports remain at 3.3.1; no
+  wire-format or API change.
 
 ## 3.3.1
 

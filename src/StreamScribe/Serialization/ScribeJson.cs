@@ -107,6 +107,12 @@ public static class ScribeJson
     public static T Deserialize<T>(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
+        // A leading U+FEFF (BOM) is not valid JSON to the parser; strip it.
+        if (json.Length > 0 && json[0] == '\uFEFF')
+        {
+            json = json.Substring(1);
+        }
+
         try
         {
             using var document = JsonDocument.Parse(json);
@@ -133,6 +139,14 @@ public static class ScribeJson
         catch (DecoderFallbackException ex)
         {
             throw new ScribeSerializationException($"Invalid JSON: {ex.Message}", ex);
+        }
+
+        // Utf8JsonReader does not skip a UTF-8 BOM (EF BB BF is an invalid
+        // value start to it), so strip the preamble before parsing. The
+        // strict validation above already decoded it as U+FEFF.
+        if (json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF)
+        {
+            json = json.Slice(3);
         }
 
         try
